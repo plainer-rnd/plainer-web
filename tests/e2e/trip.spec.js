@@ -61,7 +61,8 @@ test.describe('trip details', () => {
     await second.click();
     const plan = page.locator('#day-102-plan');
     await expect(plan).toContainText('Visit the National Museum & Munch.');
-    await expect(plan).toContainText('• Lunch at Mathallen');
+    await expect(plan.locator('strong')).toHaveText('National');
+    await expect(plan.locator('ul li')).toHaveText('Lunch at Mathallen');
     await expect(page.getByRole('button', { name: 'Collapse day 2' })).toBeFocused();
 
     await page.getByRole('button', { name: 'Collapse day 2' }).click();

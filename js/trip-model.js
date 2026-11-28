@@ -1,6 +1,7 @@
 // Pure trip-details logic (no DOM, no network): maps backend DTOs to the shapes the page renders.
-// The day "plan" is rich text (HTML) written by the iOS app, so it is reduced to plain lines here and
-// never injected as markup.
+// The day "plan" is rich text (TipTap HTML, the same editor family as the iOS app). It is kept as HTML for the
+// editor and the read-only view (js/rich-editor.js renders it through the editor's schema, never as raw markup),
+// and reduced to plain lines here for previews and counts.
 
 export function stopFromDto(dto) {
   return {
@@ -20,6 +21,7 @@ export function dayFromDto(dto) {
     order: dto.order ?? 0,
     stopId: dto.routeStopId,
     title: (dto.title || '').trim(),
+    description: dto.description || '',
     plan: plainLines(dto.description),
   };
 }
@@ -38,6 +40,36 @@ export function plainLines(html) {
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter((line) => line && line !== '•');
+}
+
+// Same limit and counting as the server (RichTextHtml.VisibleLength): the text a reader sees, every
+// whitespace run counted once, ends trimmed. Markup never counts.
+export const MAX_PLAN_CHARS = 4096;
+const PLAN_COUNTER_FROM = 3600;
+
+export function visibleLength(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim().length;
+}
+
+// What the editor shows under the plan: nothing until the text nears the limit.
+export function planCounter(length) {
+  if (length < PLAN_COUNTER_FROM) return null;
+  const over = length > MAX_PLAN_CHARS;
+  return {
+    over,
+    text: over ? `Day plan is too long: ${length} / ${MAX_PLAN_CHARS} characters` : `${length} / ${MAX_PLAN_CHARS} characters`,
+  };
+}
+
+// Plans without tags (older or imported days) are plain text: one paragraph per line.
+export function isHtml(text) {
+  return /<\/?[a-zA-Z!]/.test(String(text || ''));
+}
+
+export function planToHtml(text) {
+  if (!text) return '';
+  if (isHtml(text)) return String(text);
+  return String(text).split('\n').map((line) => line.trim()).filter(Boolean).map((line) => `<p>${escapeHtml(line)}</p>`).join('');
 }
 
 export function hasPlan(day) {
@@ -139,19 +171,6 @@ export function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// The plan is edited as plain text, one paragraph per line, and saved back as simple <p> paragraphs.
-export function textToLines(text) {
-  return String(text).split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
-}
-
-export function linesToHtml(lines) {
-  return lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('');
-}
-
-export function sameLines(a, b) {
-  return a.length === b.length && a.every((line, index) => line === b[index]);
-}
-
 // <input type="date"> uses "2026-11-08"; the API wants a UTC timestamp for the same calendar day.
 export function dateInputValue(date) {
   if (!date) return '';
@@ -204,7 +223,7 @@ export function stopMoveIds(stops, stopId, direction) {
 }
 
 export function duplicateDayBody(day, order) {
-  return { routeStopId: day.stopId, order, title: day.title || null, description: linesToHtml(day.plan) };
+  return { routeStopId: day.stopId, order, title: day.title || null, description: day.description || '' };
 }
 
 export function newTripBody(name, startDate) {

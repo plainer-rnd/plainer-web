@@ -372,7 +372,46 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .trip-title .editable{display:block;max-width:100%;font-weight:800}
 .pl .editable.is-empty{color:var(--t3);font-style:italic}
 .pl .day-text .editable.day-title{font-weight:600;font-size:16px;align-self:flex-start}
-.pl .plan-edit{display:block;width:100%;white-space:pre-wrap;font-size:15px;line-height:1.55;overflow-wrap:anywhere;margin:0 0 0 -6px;padding:2px 6px;width:calc(100% + 6px)}
+/* Day plan: rich text (TipTap HTML), shown read-only and in the editor with the same rules */
+.pl .rich-text{font-size:15px;line-height:1.55;color:var(--t2);overflow-wrap:anywhere}
+.pl .rich-text>*+*{margin-top:6px}
+.pl .rich-text p,.pl .rich-text ul,.pl .rich-text ol,.pl .rich-text blockquote,.pl .rich-text h1,.pl .rich-text h2,.pl .rich-text h3,.pl .rich-text h4,.pl .rich-text h5,.pl .rich-text h6{margin:0}
+.pl .rich-text h1,.pl .rich-text h2,.pl .rich-text h3,.pl .rich-text h4,.pl .rich-text h5,.pl .rich-text h6{color:var(--ink);font-weight:650;line-height:1.3;margin-top:10px}
+.pl .rich-text>:first-child{margin-top:0}
+.pl .rich-text h1{font-size:20px}.pl .rich-text h2{font-size:18px}.pl .rich-text h3{font-size:16.5px}.pl .rich-text h4,.pl .rich-text h5,.pl .rich-text h6{font-size:15px}
+.pl .rich-text ul,.pl .rich-text ol{padding-left:22px}
+.pl .rich-text li>p{margin:0}
+.pl .rich-text ul[data-type="taskList"]{list-style:none;padding-left:2px}
+.pl .rich-text ul[data-type="taskList"]>li{display:flex;gap:8px;align-items:flex-start}
+.pl .rich-text ul[data-type="taskList"]>li>label{flex:none;margin-top:3px}
+.pl .rich-text ul[data-type="taskList"]>li>label input{width:16px;height:16px;margin:0;accent-color:var(--green)}
+.pl .rich-text ul[data-type="taskList"]>li>div{flex:1;min-width:0}
+.pl .rich-text blockquote{border-left:3px solid var(--line2);padding-left:12px;color:var(--t3)}
+.pl .rich-text a{color:var(--green);text-decoration:underline}
+/* Highlights are light in both themes; TipTap writes color:inherit inline, so dark text needs !important */
+.pl .rich-text mark{background:#FEF08A;color:#16171B!important;border-radius:3px;padding:0 1px}
+.pl .rich-text.is-editable{cursor:text}
+.pl .plan-edit-btn{align-self:flex-start;font:inherit;font-size:14px;font-weight:600;color:var(--green);background:transparent;border:0;padding:2px 0;cursor:pointer}
+.pl .plan-edit-btn:hover{text-decoration:underline}
+.pl .plan-edit-btn.is-empty{color:var(--t3);font-style:italic;font-weight:400;font-size:15px}
+.pl .rich-editor{border:1.5px solid var(--green);border-radius:12px;background:var(--surface);overflow:hidden}
+.pl .rich-toolbar{display:flex;flex-wrap:wrap;gap:2px;padding:6px;border-bottom:1px solid var(--line);background:var(--field)}
+.pl .rich-toolbar .tb{min-width:32px;height:32px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.pl .rich-toolbar .tb:hover{background:var(--line)}
+.pl .rich-toolbar .tb[aria-pressed="true"],.pl .rich-toolbar .tb[aria-expanded="true"]{background:var(--mint);color:var(--mint-t)}
+.pl .rich-toolbar .tb-bold{font-weight:800}.pl .rich-toolbar .tb-italic{font-style:italic;font-family:Georgia,serif}
+.pl .rich-toolbar .tb-underline{text-decoration:underline}.pl .rich-toolbar .tb-strike{text-decoration:line-through}
+.pl .rich-toolbar .tb-color{text-decoration:underline 3px #DC2626}.pl .rich-toolbar .tb-highlight{color:#E8B03A}
+.pl .rich-menu{position:relative;display:inline-flex}
+.pl .rich-swatches{position:absolute;top:36px;left:0;z-index:5;display:flex;gap:6px;padding:8px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+.pl .rich-swatches[hidden]{display:none}
+.pl .rich-swatches .swatch{width:24px;height:24px;min-width:0;padding:0;border-radius:999px;border:1px solid var(--line2);background:var(--swatch)}
+.pl .rich-swatches .swatch.is-none{background:linear-gradient(135deg,var(--surface) 45%,var(--danger) 45%,var(--danger) 55%,var(--surface) 55%)}
+.pl .rich-editor-body .inline-input{display:block;margin:0;border:0;border-radius:0;padding:10px 12px;min-height:120px;width:100%}
+.pl .rich-editor-body p.is-editor-empty:first-child::before{content:attr(data-placeholder);color:var(--t3);font-style:italic;float:left;height:0;pointer-events:none}
+.pl .rich-editor-foot{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:6px 8px;border-top:1px solid var(--line)}
+.pl .plan-counter{margin:0 auto 0 4px;color:var(--t3)}
+.pl .plan-counter.is-over{color:var(--danger);font-weight:600}
 .pl .transport-select{min-height:38px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;padding:0 10px}
 .pl .dialog{border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);padding:24px;max-width:440px;width:calc(100% - 32px);box-shadow:var(--shadow)}
 .pl .dialog::backdrop{background:rgba(0,0,0,.5)}

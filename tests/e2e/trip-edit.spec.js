@@ -68,15 +68,19 @@ test('editing a day title and plan saves each to its day', async ({ page }) => {
   await expect(page.locator('#days-list')).toContainText('Old town');
 
   await page.getByRole('button', { name: /Edit plan for day 1/ }).click();
-  const plan = page.getByLabel('plan for day 1');
-  await plan.fill('Fortress <b>tour</b>\n\nHarbour walk');
+  const plan = page.getByRole('textbox', { name: 'plan for day 1' });
+  await expect(plan).toBeFocused();
+  await plan.press('ControlOrMeta+a');
+  await plan.pressSequentially('Fortress <b> ');
+  await page.getByRole('button', { name: 'Bold', exact: true }).click();
+  await plan.pressSequentially('tour');
   await plan.press('Control+Enter');
-  await expect(page.locator('#day-101-plan')).toContainText('Harbour walk');
+  await expect(page.locator('#day-101-plan strong')).toHaveText('tour');
   await expect(page.locator('#save-status')).toContainText('All changes saved');
 
   const [title, description] = writes(requests);
   expect(title).toMatchObject({ method: 'PUT', path: '/api/trips/1/days/101', body: { title: 'Old town' } });
-  expect(description.body).toEqual({ description: '<p>Fortress &lt;b&gt;tour&lt;/b&gt;</p><p>Harbour walk</p>' });
+  expect(description.body).toEqual({ description: '<p>Fortress &lt;b&gt; <strong>tour</strong></p>' });
 });
 
 test('planned days and transport are saved on the stop', async ({ page }) => {
