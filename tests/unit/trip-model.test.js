@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   stopFromDto, dayFromDto, plainLines, stopMeta, buildItinerary, tripDatesLabel, dayDateLabel,
   overviewOf, validationValue, sharedPeople, parseTripId, plural,
+  MAX_PLAN_CHARS, visibleLength, planCounter, isHtml, planToHtml,
 } from '../../js/trip-model.js';
 
 test('plainLines turns rich text into safe plain lines', () => {
@@ -18,7 +19,7 @@ test('stopFromDto and dayFromDto fall back gracefully', () => {
   assert.deepEqual(stopFromDto({ id: 1, order: 2, location: { name: 'Oslo' }, transport: 'Train', plannedDays: 3 }), { id: 1, order: 2, name: 'Oslo', plannedDays: 3, transport: 'Train', latitude: 0, longitude: 0 });
   assert.deepEqual(stopFromDto({ id: 2 }), { id: 2, order: 0, name: 'Unnamed stop', plannedDays: 1, transport: null, latitude: 0, longitude: 0 });
   assert.deepEqual([stopFromDto({ id: 3, location: { latitude: 59.9, longitude: 10.7 } }).latitude, stopFromDto({ id: 3, location: { latitude: '59.9', longitude: 'x' } }).longitude], [59.9, 0]);
-  assert.deepEqual(dayFromDto({ id: 5, routeStopId: 1, order: 0, title: ' Hi ', description: '<p>x</p>' }), { id: 5, order: 0, stopId: 1, title: 'Hi', plan: ['x'] });
+  assert.deepEqual(dayFromDto({ id: 5, routeStopId: 1, order: 0, title: ' Hi ', description: '<p>x</p>' }), { id: 5, order: 0, stopId: 1, title: 'Hi', description: '<p>x</p>', plan: ['x'] });
 });
 
 test('stopMeta reads like the app', () => {
@@ -95,8 +96,8 @@ test('structure helpers: insertion index, day moves, stop moves', () => {
 });
 
 test('duplicateDayBody and newTripBody', () => {
-  assert.deepEqual(duplicateDayBody({ stopId: 4, title: 'T', plan: ['a & b'] }, 7), { routeStopId: 4, order: 7, title: 'T', description: '<p>a &amp; b</p>' });
-  assert.equal(duplicateDayBody({ stopId: 4, title: '', plan: [] }, 0).title, null);
+  assert.deepEqual(duplicateDayBody({ stopId: 4, title: 'T', description: '<p><b>a</b> &amp; b</p>' }, 7), { routeStopId: 4, order: 7, title: 'T', description: '<p><b>a</b> &amp; b</p>' });
+  assert.deepEqual(duplicateDayBody({ stopId: 4, title: '', description: '' }, 0), { routeStopId: 4, order: 0, title: null, description: '' });
   assert.deepEqual(newTripBody('Rome', new Date(2026, 4, 1)), { name: 'Rome', startDate: '2026-05-01T00:00:00Z', description: null, isDraft: true });
 });
 
@@ -199,4 +200,26 @@ test('mapPins numbers stops like the route list and leaves out places without co
   assert.deepEqual(pins.map((p) => [p.number, p.name]), [[1, 'Oslo'], [4, 'Bergen']]);
   assert.equal(pins[0].meta, 'Planned: 2 · Actual: 2');
   assert.deepEqual(mapPins([]), []);
+});
+
+test('visibleLength counts like the server: whitespace runs once, ends trimmed', () => {
+  assert.equal(visibleLength(''), 0);
+  assert.equal(visibleLength(null), 0);
+  assert.equal(visibleLength('  Plain \n\n text  '), 10);
+  assert.equal(visibleLength('a\u00A0b'), 3);
+});
+
+test('planCounter shows only near the limit and flags going over it', () => {
+  assert.equal(planCounter(100), null);
+  assert.deepEqual(planCounter(3600), { over: false, text: `3600 / ${MAX_PLAN_CHARS} characters` });
+  assert.deepEqual(planCounter(MAX_PLAN_CHARS), { over: false, text: `${MAX_PLAN_CHARS} / ${MAX_PLAN_CHARS} characters` });
+  assert.deepEqual(planCounter(MAX_PLAN_CHARS + 1), { over: true, text: `Day plan is too long: ${MAX_PLAN_CHARS + 1} / ${MAX_PLAN_CHARS} characters` });
+});
+
+test('planToHtml keeps HTML and turns plain text into escaped paragraphs', () => {
+  assert.equal(isHtml('<p>x</p>'), true);
+  assert.equal(isHtml('a < b'), false);
+  assert.equal(planToHtml('<p><b>x</b></p>'), '<p><b>x</b></p>');
+  assert.equal(planToHtml('Fish & chips\n\n  then 1 < 2 walks '), '<p>Fish &amp; chips</p><p>then 1 &lt; 2 walks</p>');
+  assert.equal(planToHtml(''), '');
 });

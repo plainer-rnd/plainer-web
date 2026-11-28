@@ -5,12 +5,13 @@ import { tripFromDto, resolveStatus, isShared } from './trips-model.js';
 import {
   stopFromDto, dayFromDto, buildItinerary, tripDatesLabel, dayDateLabel, overviewOf, validationValue,
   stopMeta, sharedPeople, parseTripId, plural, hasPlan,
-  textToLines, linesToHtml, sameLines, dateInputValue, parseDateInput, dateToApi, TRANSPORT_TYPES,
+  plainLines, dateInputValue, parseDateInput, dateToApi, TRANSPORT_TYPES,
   pdfFileName, insertIndexForStop, duplicateDayBody, stopDropIds, dayDropOrder,
   daysBeforeStop, generatedDaysBody, mapPins,
 } from './trip-model.js';
 import { el, svg } from './dom.js';
 import { editable } from './inline-edit.js';
+import { createPlanEditor, loadRichText, renderRichText, richTextReady } from './rich-editor.js';
 import { createSaveQueue } from './save-queue.js';
 import { confirmDialog, openDialog } from './dialogs.js';
 import { openShareDialog } from './share-dialog.js';
@@ -251,20 +252,72 @@ function dayRow(day) {
 
   if (canEdit()) dragAndDrop(row, { kind: 'day', scope: `stop-${day.stopId}`, item: day, onDrop: dropDay });
   const parts = [row];
-  if (open) {
-    const commitPlan = (text) => {
-      const lines = textToLines(text);
-      if (sameLines(lines, day.plan)) return;
-      editDay(day, { plan: lines }, { description: linesToHtml(lines) });
-    };
-    const plan = canEdit()
-      ? [editable({ value: day.plan.join('\n'), label: `plan for day ${day.number}`, placeholder: 'Add a plan for this day', multiline: true, className: 'plan-edit t2', onCommit: commitPlan })]
-      : day.plan.length
-        ? day.plan.map((line) => el('p', { class: 't2', text: line }))
-        : [el('p', { class: 'muted', text: 'Nothing planned for this day yet.' })];
-    parts.push(el('div', { class: 'day-plan', id: `day-${day.id}-plan` }, [el('span', { class: 'label', text: 'Plan' }), ...plan]));
-  }
+  if (open) parts.push(el('div', { class: 'day-plan', id: `day-${day.id}-plan` }, [el('span', { class: 'label', text: 'Plan' }), ...planContent(day)]));
   return el('div', {}, parts);
+}
+
+// ---- day plan (rich text) ----
+
+// The open plan editor, kept across re-renders so saving another change doesn't wipe what is being typed.
+let planEditor = null;
+
+function planContent(day) {
+  if (planEditor && planEditor.dayId === day.id) return [planEditor.element];
+
+  const view = hasPlan(day) ? planView(day) : null;
+  if (!canEdit()) return view ? [view] : [el('p', { class: 'muted', text: 'Nothing planned for this day yet.' })];
+
+  const edit = el('button', {
+    type: 'button',
+    class: `plan-edit-btn ${view ? '' : 'is-empty'}`.trim(),
+    'aria-label': `Edit plan for day ${day.number}`,
+    text: view ? 'Edit plan' : 'Add a plan for this day',
+  });
+  edit.addEventListener('click', () => startPlanEdit(day));
+  if (view) {
+    view.classList.add('is-editable');
+    view.addEventListener('click', (event) => {
+      if (!event.target.closest('a')) startPlanEdit(day);
+    });
+  }
+  return [view, edit];
+}
+
+// Until the editor bundle has loaded, the plan shows as plain lines.
+function planView(day) {
+  if (richTextReady()) return renderRichText(day.description);
+  return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
+}
+
+async function startPlanEdit(day) {
+  if (planEditor) return;
+  try {
+    await loadRichText();
+  } catch (error) {
+    flashError('Couldn’t open the editor. Please reload the page.');
+    return;
+  }
+  if (planEditor) return;
+  const editor = createPlanEditor({
+    html: day.description,
+    label: `plan for day ${day.number}`,
+    placeholder: 'Plan your day…',
+    onFinish: (html) => finishPlanEdit(day, html),
+  });
+  planEditor = { dayId: day.id, ...editor };
+  renderDays();
+  editor.focus();
+}
+
+function finishPlanEdit(day, html) {
+  planEditor = null;
+  if (html === null) renderDays();
+  else editDay(day, { description: html, plan: plainLines(html) }, { description: html });
+  // Done, Esc or Ctrl+Enter removed the focused editor: give the focus back to the plan's button.
+  if (!document.activeElement || document.activeElement === document.body) {
+    const button = document.querySelector(`#day-${day.id}-plan .plan-edit-btn`);
+    if (button) button.focus();
+  }
 }
 
 function iconButton(text, label, handler) {
@@ -319,7 +372,9 @@ function renderDays() {
       ...body,
     ]);
   });
+  const editorHadFocus = planEditor !== null && planEditor.element.contains(document.activeElement);
   nodes.daysList.replaceChildren(...(groups.length ? groups : [el('p', { class: 'muted empty-note', text: 'No stops or days yet. Plan them in the Plainer app.' })]));
+  if (editorHadFocus && planEditor.element.isConnected) planEditor.focus();
 }
 
 // ---- drag and drop (mouse; touch uses the Move up / Move down buttons) ----
@@ -838,7 +893,7 @@ let chat = null;
 // while the user is typing in a field or an edit is still saving (that would wipe what they are doing).
 async function reloadAfterAssistant() {
   for (let waited = 0; waited < 15000; waited += 300) {
-    const typing = document.activeElement && document.activeElement.classList.contains('inline-input');
+    const typing = (document.activeElement && document.activeElement.classList.contains('inline-input')) || planEditor !== null;
     if (!typing && !queue.isBusy()) break;
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
@@ -896,7 +951,7 @@ document.addEventListener('keydown', (event) => {
 // ---- keep in step with edits made elsewhere (another tab, the phone app) ----
 
 async function refreshWhenIdle() {
-  const editing = document.activeElement && document.activeElement.classList.contains('inline-input');
+  const editing = (document.activeElement && document.activeElement.classList.contains('inline-input')) || planEditor !== null;
   if (document.hidden || queue.isBusy() || queue.status() === 'error' || editing || !state.trip  || document.querySelector('dialog[open]')) return;
   try {
     await load(state.api, state.id);
@@ -945,3 +1000,5 @@ async function start() {
 
 wirePaneTabs();
 start();
+// Plans show as plain lines until the editor bundle is here, then formatted.
+loadRichText().then(() => { if (state.trip) renderDays(); }, () => {});

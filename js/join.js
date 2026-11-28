@@ -7,6 +7,7 @@ import { createApi } from './api.js';
 import { fetchLinkPreview } from './public-api.js';
 import { createTripMap } from './trip-map.js';
 import { parseStartDate } from './trips-model.js';
+import { loadRichText, renderRichText, richTextReady } from './rich-editor.js';
 import {
   stopFromDto, dayFromDto, buildItinerary, tripDatesLabel, dayDateLabel, stopMeta, plural, mapPins,
 } from './trip-model.js';
@@ -110,10 +111,16 @@ function dayRow(day) {
   if (open) {
     parts.push(el('div', { class: 'day-plan', id: `day-${day.id}-plan` }, [
       el('span', { class: 'label', text: 'Plan' }),
-      ...(day.plan.length ? day.plan.map((line) => el('p', { class: 't2', text: line })) : [el('p', { class: 'muted', text: 'Nothing planned for this day yet.' })]),
+      day.plan.length ? planView(day) : el('p', { class: 'muted', text: 'Nothing planned for this day yet.' }),
     ]));
   }
   return el('div', {}, parts);
+}
+
+// Until the editor bundle has loaded, the plan shows as plain lines.
+function planView(day) {
+  if (richTextReady()) return renderRichText(day.description);
+  return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
 function renderDays() {
@@ -250,3 +257,4 @@ async function start() {
 }
 
 start();
+loadRichText().then(() => { if (state.trip) renderDays(); }, () => {});

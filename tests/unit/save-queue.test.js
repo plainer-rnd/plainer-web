@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSaveQueue } from '../../js/save-queue.js';
-import { textToLines, linesToHtml, sameLines, escapeHtml, dateInputValue, parseDateInput, dateToApi } from '../../js/trip-model.js';
+import { escapeHtml, dateInputValue, parseDateInput, dateToApi } from '../../js/trip-model.js';
 
 const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
@@ -60,12 +60,8 @@ test('an error stays visible until the retry, even if later edits succeed', asyn
   assert.equal(queue.status(), 'error');
 });
 
-test('plan text helpers', () => {
-  assert.deepEqual(textToLines('  one  \n\n two   words \n'), ['one', 'two words']);
-  assert.equal(linesToHtml(['a & b', '<i>']), '<p>a &amp; b</p><p>&lt;i&gt;</p>');
-  assert.equal(escapeHtml(`"'`), '&quot;&#39;');
-  assert.equal(sameLines(['a'], ['a']), true);
-  assert.equal(sameLines(['a'], ['a', 'b']), false);
+test('escapeHtml', () => {
+  assert.equal(escapeHtml(`"'<&>`), '&quot;&#39;&lt;&amp;&gt;');
 });
 
 test('date helpers round-trip the calendar day', () => {
