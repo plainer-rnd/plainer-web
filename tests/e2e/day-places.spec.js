@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 async function openTrip(page, options = {}) {
   const requests = [];
   await mockApi(page, { requests, ...options });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   return requests;
 }
 
@@ -118,7 +118,7 @@ test('a place clicked on the small map is chosen', async ({ page }) => {
   await openEditor(page);
   await pinButton(page).click();
   await expect(dialog(page).locator('.fake-map')).toBeVisible();
-  await page.evaluate(() => window.fakeMaps.maps.at(-1).listeners.click({ placeId: 'g-Bergen', stop() {} }));
+  await page.evaluate(() => window.fakeMaps.maps.at(-1).listeners.click[0]({ placeId: 'g-Bergen', stop() {} }));
   await expect(dialog(page).locator('.place-chosen')).toContainText('Bergen');
   await expect(dialog(page).getByRole('button', { name: 'Pin', exact: true })).toBeEnabled();
 });
@@ -133,7 +133,7 @@ test('the pin button is off for a selection across paragraphs', async ({ page })
 test('search still works when Google Maps cannot load', async ({ page }) => {
   await mockApi(page);
   await page.route('https://maps.googleapis.com/maps/api/js*', (route) => route.abort());
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await openEditor(page);
   await pinButton(page).click();
   await dialog(page).getByRole('searchbox', { name: 'Place' }).fill('Stav');
@@ -153,18 +153,17 @@ const threeDays = () => pinned({
   103: `<p>${link('g-Bergen', 'Bryggen')}</p>`,
 });
 
-const mode = (page, name) => page.getByRole('button', { name, exact: true });
+const openStop = (page, name) => page.getByRole('button', { name: `Open days for ${name}` }).click();
 const mapLabels = (page) => page.locator('#pane-map .map-pin');
 const stopSelect = (page) => page.getByRole('combobox', { name: 'Stop' });
 const chip = (page, name) => page.getByRole('group', { name: 'Day', exact: true }).getByRole('button', { name, exact: true });
 const lineLengths = (page) => page.evaluate(() => window.fakeMaps.lines.map((line) => line.options.path.length));
 
-test('the map starts on the route and Days shows one stop’s pins, then one day with its line', async ({ page }) => {
-  await openTrip(page, { details: threeDays() });
-  await expect(mode(page, 'Route')).toHaveAttribute('aria-pressed', 'true');
+test('the trip page maps the route; a stop’s page shows its pins, then one day with its line', async ({ page }) => {
+  await mockApi(page, { details: threeDays() });
+  await page.goto('/trip/?id=1');
   await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
-  await mode(page, 'Days').click();
-  await expect(stopSelect(page)).toHaveValue('11');
+  await openStop(page, 'Oslo');
   await expect(mapLabels(page)).toHaveText(['1·1', '1·2', '2·1']);
   await expect(chip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
   expect(await lineLengths(page)).toEqual([]);
@@ -172,27 +171,26 @@ test('the map starts on the route and Days shows one stop’s pins, then one day
   await expect(mapLabels(page)).toHaveText(['1·1', '1·2']);
   expect(await lineLengths(page)).toEqual([2]);
   await expect(chip(page, 'Day 1')).toBeFocused();
-  await mode(page, 'Route').click();
+  await page.getByRole('button', { name: '← Route' }).click();
   await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
 });
 
-test('pointing at a day in another stop switches to that stop and lights its pins', async ({ page }) => {
+test('pointing at or opening a day lights its pins and fades the others', async ({ page }) => {
   await openTrip(page, { details: threeDays() });
-  await mode(page, 'Days').click();
-  await page.locator('[data-day-id="103"] .day-title').hover();
-  await expect(stopSelect(page)).toHaveValue('12');
-  await expect(mapLabels(page)).toHaveText(['3·1']);
-  await expect(page.locator('#pane-map .map-pin-wrap')).toHaveClass(/is-active/);
-  await page.getByRole('button', { name: 'Expand day 2' }).click();
-  await expect(stopSelect(page)).toHaveValue('11');
+  await expect(mapLabels(page)).toHaveCount(3);
+  await page.locator('[data-day-id="102"] .num').hover();
   await expect(page.locator('#pane-map .map-pin-wrap.is-active')).toHaveText('2·1');
   await expect(page.locator('#pane-map .map-pin-wrap.is-dim')).toHaveCount(2);
+  await page.mouse.move(0, 0);
+  await expect(page.locator('#pane-map .map-pin-wrap.is-dim')).toHaveCount(0);
+  // the keyboard: opening a day does the same
+  await page.getByRole('button', { name: 'Expand day 2' }).press('Enter');
+  await expect(page.locator('#pane-map .map-pin-wrap.is-active')).toHaveText('2·1');
 });
 
 test('clicking a chip in a plan shows its day on the map with the place’s popup', async ({ page }) => {
   await openTrip(page, { details: threeDays() });
   await page.locator('#day-101-plan a.place-chip', { hasText: 'Railway' }).click();
-  await expect(mode(page, 'Days')).toHaveAttribute('aria-pressed', 'true');
   await expect(chip(page, 'Day 1')).toHaveAttribute('aria-pressed', 'true');
   const popup = page.locator('.map-infowindow');
   await expect(popup).toContainText('Railway');
@@ -200,19 +198,18 @@ test('clicking a chip in a plan shows its day on the map with the place’s popu
   await expect(page.getByRole('textbox', { name: 'plan for day 1' })).toHaveCount(0);
 });
 
-test('a trip with no pins says how to add one and keeps the switch', async ({ page }) => {
+test('a stop with no pins says how to add one', async ({ page }) => {
   await openTrip(page);
-  await mode(page, 'Days').click();
   await expect(page.locator('#pane-map')).toContainText('No places pinned yet. Select text in a day plan and press 📍.');
   await expect(page.locator('#trip-map')).toBeVisible();
   await expect(mapLabels(page)).toHaveCount(0);
-  await mode(page, 'Route').click();
+  await page.getByRole('button', { name: '← Route' }).click();
   await expect(mapLabels(page)).toHaveCount(3);
+  await expect(page.locator('#pane-map .map-empty')).toBeHidden();
 });
 
 test('a new pin appears on the map without a reload', async ({ page }) => {
   await openTrip(page);
-  await mode(page, 'Days').click();
   await openEditor(page);
   await selectFirstWord(page, 8);
   await pinButton(page).click();
@@ -224,7 +221,6 @@ test('a new pin appears on the map without a reload', async ({ page }) => {
 
 test('a pasted pin link appears after it is saved', async ({ page }) => {
   const requests = await openTrip(page);
-  await mode(page, 'Days').click();
   await openEditor(page);
   await selectFirstWord(page, 8);
   page.once('dialog', (prompt) => prompt.accept(href('g-Bergen', 'x')));
@@ -235,8 +231,10 @@ test('a pasted pin link appears after it is saved', async ({ page }) => {
 });
 
 test('if places can’t be fetched the route map still works and nothing is called missing', async ({ page }) => {
-  await openTrip(page, { details: threeDays(), placesStatus: 500 });
+  await mockApi(page, { details: threeDays(), placesStatus: 500 });
+  await page.goto('/trip/?id=1');
   await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+  await openStop(page, 'Oslo');
   await expect(page.locator('#day-101-plan a.place-chip').first()).not.toHaveAttribute('title', /.+/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -253,13 +251,11 @@ test('fourteen day chips do not make a phone scroll sideways', async ({ page }) 
     details[1].days.push({ id: 500 + i, tripId: 1, routeStopId: 11, order: 10 + i, title: `More ${i}`, description: '' });
   }
   await openTrip(page, { details });
-  await page.getByRole('tab', { name: 'Days' }).click();
-  await mode(page, 'Days').last().click();
   await expect(page.getByRole('group', { name: 'Day', exact: true }).getByRole('button')).toHaveCount(15);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('a visitor with a share link sees both modes and the chips, using only the preview', async ({ page }) => {
+test('a visitor with a share link sees the route, then a stop’s pins and chips, using only the preview', async ({ page }) => {
   await page.context().clearCookies();
   await page.addInitScript(() => sessionStorage.removeItem('fakeUser'));
   const requests = await (async () => {
@@ -269,12 +265,15 @@ test('a visitor with a share link sees both modes and the chips, using only the 
     return calls;
   })();
   await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+  await openStop(page, 'Oslo');
+  await expect(mapLabels(page)).toHaveText(['1·1', '1·2', '2·1']);
   await page.locator('#day-101-plan a.place-chip', { hasText: 'Railway' }).click();
-  await expect(mode(page, 'Days')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'Day 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(mapLabels(page)).toHaveText(['1·1', '1·2']);
   await expect(page.locator('.map-infowindow')).toContainText('Railway');
-  await page.locator('[data-day-id="103"] .num').hover();
-  await expect(mapLabels(page)).toHaveText(['3·1']);
+  await chip(page, 'All').click();
+  await page.locator('[data-day-id="102"] .num').hover();
+  await expect(page.locator('#pane-map .map-pin-wrap.is-active')).toHaveText('2·1');
   expect(requests.filter((r) => r.path.startsWith('/api/trips'))).toEqual([]);
 });
 
@@ -282,7 +281,7 @@ test('a visitor of a trip without pins is not told how to pin', async ({ page })
   await page.addInitScript(() => sessionStorage.removeItem('fakeUser'));
   await mockApi(page);
   await page.goto(`/join-shared-trip?code=${KNOWN_LINK}`);
-  await mode(page, 'Days').click();
+  await openStop(page, 'Oslo');
   await expect(page.locator('#pane-map .map-empty')).toHaveText('No places pinned yet.');
 });
 
@@ -290,12 +289,35 @@ test('a trip shared with you shows the pins but no way to pin', async ({ page })
   const details = threeDays();
   details[5] = { ...details[1], trip: { ...sampleDetails[1].trip, id: 5, shareId: 50, sharedBy: 'Olena' } };
   await mockApi(page, { details });
-  await page.goto('/trip/?id=5');
-  await mode(page, 'Days').click();
+  await page.goto('/trip/?id=5&stop=11');
   await expect(mapLabels(page)).toHaveText(['1·1', '1·2', '2·1']);
   await expect(page.locator('#day-101-plan a.place-chip')).toHaveCount(2);
   await expect(page.getByRole('button', { name: /Edit plan/ })).toHaveCount(0);
   await expect(pinButton(page)).toHaveCount(0);
+});
+
+const zooms = (page) => page.evaluate(() => { const map = window.fakeMaps?.maps[0]; const seen = map?.zooms || []; if (map) map.zooms = []; return seen; });
+const maxZoom = (page) => page.evaluate(() => window.fakeMaps.maps[0].options.maxZoom ?? null);
+
+test('switching days zooms straight to the pins, never in and then back out', async ({ page }) => {
+  await mockApi(page, { details: threeDays() });
+  await page.goto('/trip/?id=1');
+  await expect.poll(() => zooms(page)).toEqual([10]); // the route stays at region scale
+  await page.evaluate(() => { window.fakeMaps.fitZoom = 18; }); // places a few streets apart
+  await openStop(page, 'Oslo');
+  await expect.poll(() => zooms(page)).toEqual([16]);
+  await chip(page, 'Day 1').click();
+  await expect.poll(() => zooms(page)).toEqual([16]);
+  // the limit is for framing only: the user can still zoom further
+  await expect.poll(() => maxZoom(page)).toBeNull();
+});
+
+test('opening a days address directly frames its places no closer than street level', async ({ page }) => {
+  await page.addInitScript(() => { window.fakeFitZoom = 22; }); // two places in one building
+  await openTrip(page, { details: threeDays() });
+  // the stop first, at city scale, until the places' positions arrive
+  await expect.poll(() => page.evaluate(() => window.fakeMaps?.maps[0]?.zoom)).toBe(16);
+  await expect.poll(() => maxZoom(page)).toBeNull();
 });
 
 // ---- review fixes ----
@@ -335,7 +357,7 @@ test('without a map a chip still opens Google Maps', async ({ page }) => {
   await mockApi(page, { details: withPlan(`<p>${link('g-Oslo', 'Harbour')}</p>`) });
   await page.route('https://maps.googleapis.com/maps/api/js*', (route) => route.abort());
   await page.context().route('https://www.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Maps</title>' }));
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await expect(page.locator('#pane-map')).toBeHidden();
   const opened = page.waitForEvent('popup', { timeout: 3000 });
   await page.locator('#day-101-plan a.place-chip').click();
@@ -349,7 +371,7 @@ test('a key without a map ID hides the map instead of drawing no pins', async ({
     body: `export const config = { name: 'test', firebase: { apiKey: 'test', authDomain: 'test' }, apiBaseUrl: 'https://api.test' };
 export const googleMaps = { apiKey: 'k', mapId: '' };`,
   }));
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await expect(page.locator('#days-list .day-row').first()).toBeVisible();
   await expect(page.locator('#pane-map')).toBeHidden();
 });
@@ -361,7 +383,7 @@ test('places arriving while a plan is edited leave the caret where it is', async
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   await page.route('**/api/trips/1/places', async (route) => { await gate; await route.fallback(); });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await openEditor(page);
   await caretAt(page, 0);
   release();
@@ -387,7 +409,6 @@ test('a stop with nothing pinned shows the map around that stop, at city scale',
   const details = JSON.parse(JSON.stringify(sampleDetails));
   details[1].days = [];
   await openTrip(page, { details });
-  await mode(page, 'Days').click();
   await expect(page.locator('#trip-map')).toBeVisible();
   await expect(stopSelect(page).locator('option')).toHaveText(['Oslo', 'Bergen', 'Flåm']);
   await expect.poll(() => view(page)).toEqual([{ lat: 59.9139, lng: 10.7522 }, 13]);
@@ -397,7 +418,6 @@ test('a stop with nothing pinned shows the map around that stop, at city scale',
 
 test('a day with a single pin is shown at the same city scale', async ({ page }) => {
   await openTrip(page, { details: threeDays() });
-  await mode(page, 'Days').click();
   await chip(page, 'Day 2').click();
   await expect.poll(() => view(page)).toEqual([{ lat: 58.97, lng: 5.7331 }, 13]);
 });

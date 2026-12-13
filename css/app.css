@@ -314,9 +314,20 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .card-pad{padding:20px;display:flex;flex-direction:column;gap:10px;justify-content:center}
 .pl .card-title{font-size:17px}
 .pl .attention{background:var(--draft-bg);border-color:transparent}
-.pl .trip-cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
-.pl .days-col{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:12px}
-.pl .route-col{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.pl .days-col{min-width:0;display:flex;flex-direction:column;gap:12px}
+.pl .route-col{min-width:0;display:flex;flex-direction:column;gap:12px}
+/* The map and what goes with it: stacked on a stop's days; on the route, the list sits beside the map
+   where there is room for both. */
+.pl .trip-stage{display:flex;flex-direction:column;gap:24px}
+.pl .trip-stage>.trip-map-pane{margin:0}
+.pl .trip-stage:has(>.route-col:not([hidden])){flex-direction:row;flex-wrap:wrap;align-items:flex-start}
+.pl .trip-stage>.route-col{flex:1 1 360px}
+.pl .trip-stage:has(>.route-col:not([hidden]))>.trip-map-pane{flex:999 1 520px}
+.pl .trip-stage:has(>.route-col:not([hidden])) .trip-map{height:min(70vh,560px)}
+@media (max-width:720px){.pl .trip-stage{gap:16px}.pl .trip-stage:has(>.route-col:not([hidden])) .trip-map{height:280px}}
+.pl .overview[hidden],.pl .days-col[hidden],.pl .route-col[hidden],#stop-nav[hidden]{display:none}
+.pl .stop-nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.pl .stop-back{border:0;background:transparent;padding:0 4px;font-family:inherit;cursor:pointer}
 .pl .col-head{display:flex;align-items:center;gap:10px}
 .pl .col-head h2{margin:0;font-size:28px;font-weight:700}
 .pl .col-head .muted{font-size:14px}
@@ -330,13 +341,15 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .stop-open{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;margin:-6px -8px -6px 0;padding:6px 8px;border:0;border-radius:12px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .12s}
 .pl .stop-open:hover,.pl .stop-open:focus-visible{background:var(--mint2)}
 .pl .stop-open .day-text{flex:1}
-.pl .stop-open .pencil{flex:0 0 auto;color:var(--t3);opacity:0;transition:opacity .12s}
-.pl .stop-open:hover .pencil,.pl .stop-open:focus-visible .pencil{opacity:1}
-@media (hover:none){.pl .stop-open .pencil{opacity:1}}
+.pl .stop-pencil{flex:0 0 auto;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--t3);cursor:pointer;opacity:0;transition:opacity .12s}
+.pl .stop-pencil:hover{background:var(--mint2)}
+.pl .stop-row:hover .stop-pencil,.pl .stop-pencil:focus-visible{opacity:1}
+@media (hover:none){.pl .stop-pencil{opacity:1;width:44px;height:44px}}
 .pl .stop-edit{align-items:flex-start;margin:6px;padding:12px;border:1.5px solid var(--green);border-radius:16px;background:var(--mint2)}
 .pl .stop-edit+.stop-row,.pl .stop-row+.stop-edit{border-top:1.5px solid var(--green)}
 .pl .stop-edit-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 .pl .stop-edit-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pl .stop-edit-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pl .stop-edit-remove{margin-left:auto;display:inline-flex}
 .pl .ghead-actions{display:inline-flex;align-items:center;gap:8px}
 .pl .day-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -345,18 +358,11 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .day-plan{margin:0 16px 14px 62px;padding:4px 0 6px;display:flex;flex-direction:column;gap:6px}
 .pl .day-plan p{margin:0;font-size:15px;line-height:1.55;overflow-wrap:anywhere}
 .pl .empty-note{margin:0;padding:6px 16px 16px;font-size:14px}
-.pl .pane-tabs{display:none}
 .pl .skel-title{min-height:48px;width:60%;border-radius:12px}
 .pl .skel-panel{min-height:110px;border-radius:20px;margin-top:16px}
 .pl .skel-panel.tall{min-height:320px}
 @media (max-width:720px){
   .pl .trip-title{font-size:30px}
-  .pl .pane-tabs{display:flex;width:100%}
-  .pl .pane-tabs button{flex:1;justify-content:center}
-  .pl .pane{display:none}
-  .pl .pane.active{display:flex}
-  .pl .overview.active{display:grid}
-  .pl .trip-cols{display:block}
   .pl .day-plan{margin-left:16px}
 }
 
@@ -429,7 +435,7 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
   .pl .save-status{font-size:12px;max-width:96px;text-align:right;flex-wrap:wrap;justify-content:flex-end}
   .pl .stop-edit .stepper button{height:44px;width:44px}
   .pl .transport-select{min-height:44px}
-  .pl .stop-open .pencil{opacity:1}
+  .pl .stop-pencil{opacity:1;width:44px;height:44px}
 }
 .pl .stop-edit .stepper button{width:36px;height:36px}
 .pl .stepper button:disabled{opacity:.4;cursor:not-allowed}
@@ -557,10 +563,6 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .trip-map-pane{margin:0 0 24px;min-width:0}
 .pl .trip-map-pane[hidden]{display:none!important}
 .pl .trip-map[hidden]{display:none}
-.pl .map-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
-.pl .map-modes{display:inline-flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
-.pl .map-mode{border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:6px 16px;cursor:pointer}
-.pl .map-mode[aria-pressed="true"]{background:var(--mint);color:var(--mint-t)}
 .pl .map-stop{font:inherit;font-size:14px;max-width:100%;padding:6px 8px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);color:var(--ink)}
 .pl .map-days{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px}
 .pl .map-days[hidden]{display:none}

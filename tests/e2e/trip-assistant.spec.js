@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openChat(page, options = {}) {
   await mockApi(page, options);
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await page.getByRole('button', { name: 'Trip assistant' }).click();
   return page.getByRole('complementary', { name: 'Trip assistant' });
 }
@@ -49,6 +49,19 @@ test('a request gets a proposal; nothing changes until Apply changes, then the p
   // the trip behind the dialog was read back
   await expect(page.locator('#days-list .ghead b').first()).toHaveText('Oslo · 3 days');
   await expect(page.locator('#days-list .day-title', { hasText: 'Extra day in Oslo' })).toBeVisible();
+});
+
+test('a change made from the route page leaves you there', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await page.getByRole('button', { name: 'Trip assistant' }).click();
+  const panel = page.getByRole('complementary', { name: 'Trip assistant' });
+  await panel.getByLabel('Message to the assistant').fill('Add a day in Oslo');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await panel.getByRole('button', { name: 'Apply changes' }).click();
+  await expect(page.locator('#route-list .stop-row').first()).toContainText('Actual: 3');
+  await expect(page.locator('#pane-days')).toBeHidden();
+  expect(new URL(page.url()).search).toBe('?id=1');
 });
 
 test('Cancel tells the assistant no and changes nothing', async ({ page }) => {

@@ -17,6 +17,8 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
   let points = [];
   let fitPending = false;
   let pointZoom = SINGLE_PIN_ZOOM;
+  let fitZoom = MAX_FIT_ZOOM;
+  let ready = false; // a brand-new map frames later, once it first comes to rest
   let lastShape = '';
   let version = 0;
   let activeId = null;
@@ -51,7 +53,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     applyHighlight();
   }
 
-  // Framing a hidden map (the phone's Overview tab) would use a size of zero, so it waits until the map shows.
+  // Framing a hidden map (a hidden view) would use a size of zero, so it waits until the map shows.
   function fit() {
     if (!fitPending || !map || canvas.offsetWidth === 0) return;
     fitPending = false;
@@ -62,13 +64,21 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     }
     const bounds = new maps.LatLngBounds();
     points.forEach((point) => bounds.extend(point));
-    const capped = map.addListener('idle', () => {
-      capped.remove();
-      if (map.getZoom() > MAX_FIT_ZOOM) map.setZoom(MAX_FIT_ZOOM);
-    });
+    // The limit is in place only while framing (correcting the zoom afterwards showed as a jump in and back
+    // out), so the user can still zoom further.
+    map.setOptions({ maxZoom: fitZoom });
     map.fitBounds(bounds, 32);
+    if (ready) map.setOptions({ maxZoom: null });
   }
   new ResizeObserver(fit).observe(canvas);
+
+  // A pin may offer something to do on the page, as a button in its popup.
+  function actionFor({ action }) {
+    if (!action) return null;
+    const button = el('button', { type: 'button', class: 'link-btn', text: action.text });
+    button.addEventListener('click', action.run);
+    return button;
+  }
 
   function popupFor(pin) {
     return el('div', { class: 'map-popup' }, [
@@ -76,6 +86,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
       el('b', { text: pin.heading }),
       el('span', { class: 'muted small', text: pin.meta }),
       pin.href ? el('a', { href: pin.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open in Google Maps' }) : null,
+      actionFor(pin),
     ]);
   }
 
@@ -114,8 +125,8 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
   }
 
   // With no pins the map still shows if there is a `center` ({ latitude, longitude }) to look at.
-  // `zoom` is the scale used when there is only one point to frame.
-  async function update(pins, { line = [], center = null, zoom = SINGLE_PIN_ZOOM } = {}) {
+  // `zoom` is the scale used when there is only one point to frame, `maxZoom` the closest several are framed at.
+  async function update(pins, { line = [], center = null, zoom = SINGLE_PIN_ZOOM, maxZoom = MAX_FIT_ZOOM } = {}) {
     const mine = ++version;
     const shown = pins.length > 0 || center !== null;
     section.hidden = !shown;
@@ -136,6 +147,11 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
         gestureHandling: 'cooperative', mapTypeControl: false, streetViewControl: false,
       });
       popup = new maps.InfoWindow();
+      const first = map.addListener('idle', () => {
+        first.remove();
+        ready = true;
+        map.setOptions({ maxZoom: null });
+      });
     }
     // Pins always reflect the latest names and counts; the view only moves when the places themselves change.
     popup.close();
@@ -154,7 +170,8 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     openPending();
 
     pointZoom = zoom;
-    const shape = JSON.stringify([positions, zoom]);
+    fitZoom = maxZoom;
+    const shape = JSON.stringify([positions, zoom, maxZoom]);
     if (shape !== lastShape) {
       lastShape = shape;
       points = positions;

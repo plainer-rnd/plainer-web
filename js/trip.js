@@ -17,6 +17,7 @@ import { confirmDialog, openDialog } from './dialogs.js';
 import { openShareDialog } from './share-dialog.js';
 import { openGenerateDaysDialog } from './ai-days-dialog.js';
 import { createMapPanel } from './map-panel.js';
+import { createStopNav, createStopRoute } from './stop-route.js';
 import { openPlaceDialog } from './place-dialog.js';
 import { dayColour, readPins } from './places-model.js';
 import { createTripChat } from './trip-chat.js';
@@ -39,7 +40,8 @@ const state = {
   askedPlaces: new Set(),
   resolvedPlaces: new Set(), // asked for and answered: one without coordinates no longer exists
   expanded: new Set(),
-  pane: 'overview',
+  openedStops: new Set(), // stops whose days have been looked at: the first visit opens the first day
+  shownStop: null, // the stop whose days are on screen; null is the route
   editingStop: null,
   api: null,
   id: null,
@@ -65,8 +67,9 @@ const nodes = {
   daysList: document.getElementById('days-list'),
   routeSub: document.getElementById('route-sub'),
   routeList: document.getElementById('route-list'),
-  panes: Array.from(document.querySelectorAll('.pane[data-pane]')),
-  paneTabs: Array.from(document.querySelectorAll('.pane-tabs [data-pane]')),
+  stopNav: document.getElementById('stop-nav'),
+  daysSection: document.getElementById('pane-days'),
+  routeSection: document.getElementById('pane-stops'),
   saveStatus: document.getElementById('save-status'),
   saveText: document.getElementById('save-text'),
   saveRetry: document.getElementById('save-retry'),
@@ -81,10 +84,18 @@ const nodes = {
   menu: document.getElementById('trip-menu'),
 };
 
-const mapPanel = createMapPanel({ pane: nodes.mapPane, canvas: document.getElementById('trip-map'), canPin: () => canEdit() });
+const mapPanel = createMapPanel({
+  pane: nodes.mapPane, canvas: document.getElementById('trip-map'), canPin: () => canEdit(),
+  onOpenStop: (id) => stopRoute.open(id),
+});
+const stopRoute = createStopRoute({ onChange: () => showView() });
+const stopNav = createStopNav({ onBack: () => stopRoute.close(), onSelect: (id) => stopRoute.open(id) });
+nodes.stopNav.append(stopNav.element);
 
-// A stop can be pointed at from three places, and all three light up together: its row in the Route list, its
-// group in the Days list, and its pin on the map. Mouse hover and keyboard focus both count.
+const renderMap = () => mapPanel.render({ groups: state.groups, coords: state.coords, stopId: state.shownStop });
+
+// A stop can be pointed at from two places, and both light up together: its row in the Route list and its pin
+// on the map. Mouse hover and keyboard focus both count.
 let pointedStop = null;
 
 function pointAtStop(id) {
@@ -110,16 +121,15 @@ function pointAtStop(id) {
     list.addEventListener('focusout', () => pointAtStop(null));
   };
   watch(nodes.routeList);
-  watch(nodes.daysList);
   mapPanel.onPoint(pointAtStop);
 
-  // Pointing at or opening a day shows its stop's pinned places.
+  // Pointing at or opening a day makes its pins stand out.
   const dayIdOf = (event) => {
     const holder = event.target.closest && event.target.closest('[data-day-id]');
     return holder ? Number(holder.dataset.dayId) : null;
   };
   if (canHover) {
-    // mousemove, not mouseover: rows sliding under a resting pointer must not move the map.
+    // mousemove, not mouseover: rows sliding under a resting pointer must not change the map.
     nodes.daysList.addEventListener('mousemove', (event) => mapPanel.showDay(dayIdOf(event)));
     nodes.daysList.addEventListener('mouseleave', () => mapPanel.showDay(null));
   }
@@ -143,7 +153,7 @@ const queue = createSaveQueue({
 
 nodes.saveRetry.addEventListener('click', () => queue.retry().then(render));
 window.addEventListener('beforeunload', (event) => {
-  if (queue.isBusy()) event.preventDefault();
+  if (queue.isBusy() || planLeftBehind()) event.preventDefault();
 });
 
 // Applies a change on screen straight away and sends it in the background.
@@ -317,7 +327,16 @@ function planView(day) {
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
+// Only a plan too long to save stays open once its stop's page has been left.
+const planLeftBehind = () => planEditor !== null && !planEditor.element.isConnected;
+
+function reportUnsavedPlan() {
+  const day = state.days.find((other) => other.id === planEditor.dayId);
+  if (day) flashError(`Day ${day.number}’s plan is too long and isn’t saved. Go back to it to shorten it.`);
+}
+
 async function startPlanEdit(day) {
+  if (planLeftBehind()) reportUnsavedPlan();
   if (planEditor) return;
   try {
     await loadRichText();
@@ -363,7 +382,7 @@ async function refreshPlaces() {
     // A title being typed must survive: redrawing the list would throw it away.
     // Nor may an open plan be redrawn (its caret would jump); its chips catch up when it closes.
     if (!planEditor && !document.activeElement?.classList.contains('inline-input')) renderDays();
-    mapPanel.render({ groups: state.groups, coords: state.coords });
+    renderMap();
   } catch (error) {
     unknown.forEach((placeId) => state.askedPlaces.delete(placeId)); // the next save asks again
   }
@@ -387,6 +406,7 @@ function iconButton(text, label, handler) {
 }
 
 const ICONS = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"></path>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"></path>',
   down: '<path d="M12 5v14M5 12l7 7 7-7"></path>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path>',
@@ -414,15 +434,16 @@ function dayActions(day, open) {
   ]);
 }
 
+// Only the stop being looked at; on the route view the list is empty.
 function renderDays() {
-  const groups = state.groups.map((group) => {
+  const groups = state.groups.filter((group) => group.stop.id !== null && group.stop.id === state.shownStop).map((group) => {
     const body = group.days.length
       ? group.days.map(dayRow)
       : [el('p', { class: 'muted empty-note', text: 'No days planned yet.' })];
-    return el('div', { class: 'group', ...(group.stop.id !== null ? { 'data-stop-id': String(group.stop.id) } : {}) }, [
+    return el('div', { class: 'group' }, [
       el('div', { class: 'ghead' }, [
         el('b', { text: `${group.stop.name} · ${plural(group.days.length, 'day')}` }),
-        canEdit() && group.stop.id !== null
+        canEdit()
           ? el('div', { class: 'ghead-actions' }, [
             actionButton('sparkle', `Generate days with AI for ${group.stop.name}`, () => generateDays(group.stop, group)),
             iconButton('+', `Add a day to ${group.stop.name}`, () => addDay(group.stop)),
@@ -433,7 +454,7 @@ function renderDays() {
     ]);
   });
   const editorHadFocus = planEditor !== null && planEditor.element.contains(document.activeElement);
-  nodes.daysList.replaceChildren(...(groups.length ? groups : [el('p', { class: 'muted empty-note', text: 'No stops or days yet. Plan them in the Plainer app.' })]));
+  nodes.daysList.replaceChildren(...groups);
   if (editorHadFocus && planEditor.element.isConnected) planEditor.focus();
 }
 
@@ -529,7 +550,7 @@ function closeStopEditor({ restoreFocus = true } = {}) {
   if (opener) opener.focus();
 }
 
-// Changes are already saved, so there is no Done button: a click or tap anywhere outside the open stop closes it.
+// Changes are already saved, so besides Done, a click or tap anywhere outside the open stop closes it too.
 // (Clicks on another stop's row are left to that row, which opens it.)
 document.addEventListener('click', (event) => {
   if (state.editingStop === null) return;
@@ -543,10 +564,12 @@ function stopRow(group, index) {
   const number = el('span', { class: 'num', text: String(index + 1) });
 
   if (canEdit() && state.editingStop === stop.id) {
+    // Changes are saved as they are made; Done just closes the editor.
+    const done = actionButton('check', 'Done', () => closeStopEditor());
     const editor = el('div', { class: 'stop-row stop-edit', 'data-stop-id': String(stop.id), role: 'group', 'aria-label': `Editing ${stop.name}` }, [
       number,
       el('div', { class: 'stop-edit-body' }, [
-        el('span', { class: 'day-title', text: stop.name }),
+        el('div', { class: 'stop-edit-head' }, [el('span', { class: 'day-title', text: stop.name }), done]),
         el('div', { class: 'stop-edit-fields' }, [
           el('div', { class: 'edit-field' }, [el('span', { class: 'field-label', 'aria-hidden': 'true', text: 'Planned days' }), stepperFor(stop)]),
           el('div', { class: 'edit-field' }, [el('label', { class: 'field-label', for: `transport-${stop.id}`, text: 'Transport' }), transportSelect(stop)]),
@@ -564,19 +587,22 @@ function stopRow(group, index) {
     el('span', { class: 'day-title', text: stop.name }),
     el('span', { class: 'muted small', text: stopMeta(stop, group.days.length) }),
   ]);
-  if (!canEdit()) return el('div', { class: 'stop-row', 'data-stop-id': String(stop.id) }, [number, text]);
+  text.lastChild.id = `stop-meta-${stop.id}`;
+  const open = el('button', { type: 'button', class: 'stop-open', 'data-stop-nav': String(stop.id), 'aria-label': `Open days for ${stop.name}`, 'aria-describedby': `stop-meta-${stop.id}` }, [text]);
+  open.addEventListener('click', () => stopRoute.open(stop.id));
+  if (!canEdit()) return el('div', { class: 'stop-row', 'data-stop-id': String(stop.id) }, [number, open]);
 
-  const open = el('button', { type: 'button', class: 'stop-open', 'data-stop-open': String(stop.id), 'aria-label': `Edit stop ${stop.name}`, 'aria-expanded': 'false' }, [
-    text,
-    (() => { const icon = svg(PENCIL); icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('width', '16'); icon.setAttribute('height', '16'); icon.setAttribute('fill', 'none'); icon.setAttribute('stroke', 'currentColor'); icon.setAttribute('stroke-width', '2'); icon.setAttribute('stroke-linecap', 'round'); icon.setAttribute('stroke-linejoin', 'round'); icon.setAttribute('aria-hidden', 'true'); icon.classList.add('pencil'); return icon; })(),
-  ]);
-  open.addEventListener('click', () => {
+  const icon = svg(PENCIL);
+  [['viewBox', '0 0 24 24'], ['width', '16'], ['height', '16'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]
+    .forEach(([name, value]) => icon.setAttribute(name, value));
+  const edit = el('button', { type: 'button', class: 'stop-pencil', 'data-stop-open': String(stop.id), 'aria-label': `Edit stop ${stop.name}`, title: 'Edit stop', 'aria-expanded': 'false' }, icon);
+  edit.addEventListener('click', () => {
     state.editingStop = stop.id;
     render();
     const done = document.querySelector('.stop-edit .stepper button:not(:disabled)');
     if (done) done.focus();
   });
-  const row = el('div', { class: 'stop-row', 'data-stop-id': String(stop.id) }, [number, open]);
+  const row = el('div', { class: 'stop-row', 'data-stop-id': String(stop.id) }, [number, open, edit]);
   dragAndDrop(row, { kind: 'stop', scope: 'route', item: stop, onDrop: dropStop });
   return row;
 }
@@ -629,32 +655,62 @@ function renderHeader() {
   }
 }
 
-function renderPanes() {
-  nodes.panes.forEach((pane) => pane.classList.toggle('active', pane.dataset.pane === state.pane));
-  // The map sits above the Stops and Days lists (on a phone: on both of those tabs, not on Overview).
-  nodes.mapPane.classList.toggle('active', state.pane === 'stops' || state.pane === 'days');
-  nodes.paneTabs.forEach((tab) => {
-    const on = tab.dataset.pane === state.pane;
-    tab.classList.toggle('on', on);
-    tab.setAttribute('aria-selected', String(on));
-    tab.tabIndex = on ? 0 : -1;
-  });
+// The stop in the address, if the trip still has it.
+function currentStop() {
+  const id = stopRoute.current();
+  if (id === null || state.stops.some((stop) => stop.id === id)) return id;
+  stopRoute.drop();
+  return null;
+}
+
+function renderView() {
+  const onStop = state.shownStop !== null;
+  nodes.overview.hidden = onStop;
+  nodes.routeSection.hidden = onStop;
+  nodes.stopNav.hidden = !onStop;
+  nodes.daysSection.hidden = !onStop;
+  if (onStop) stopNav.update(state.stops.slice().sort((a, b) => a.order - b.order), state.shownStop);
 }
 
 function render() {
+  state.shownStop = currentStop();
+  const days = state.groups.find((group) => group.stop.id !== null && group.stop.id === state.shownStop)?.days || [];
+  if (state.shownStop !== null && !state.openedStops.has(state.shownStop)) {
+    state.openedStops.add(state.shownStop);
+    if (days[0]) state.expanded.add(days[0].id);
+  }
   renderHeader();
   renderOverview();
   renderDays();
   renderRoute();
-  renderPanes();
-  mapPanel.render({ groups: state.groups, coords: state.coords });
+  renderView();
+  renderMap();
   pointAtStop(pointedStop); // the lists were rebuilt: keep whatever was being pointed at lit
-  nodes.daysSub.textContent = `· ${plural(state.days.filter(hasPlan).length, 'day')} with a plan`;
+  nodes.daysSub.textContent = `· ${plural(days.filter(hasPlan).length, 'day')} with a plan`;
   nodes.routeSub.textContent = `· ${plural(state.stops.length, 'stop')}`;
   nodes.addStop.hidden = !canEdit();
   nodes.shareBtn.hidden = !canEdit();
   nodes.assistantBtn.hidden = !canEdit();
   nodes.exportBtn.hidden = false;
+}
+
+// Moving between the route and a stop's days. What is being typed is saved first, as leaving the field would.
+function showView() {
+  if (!state.trip) return;
+  const previous = state.shownStop; // read first: saving what was typed redraws the page
+  const field = document.activeElement;
+  if (field?.classList.contains('inline-input') && !planEditor?.element.contains(field)) field.blur();
+  planEditor?.finish();
+  document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+  pointedStop = null;
+  render();
+  if (planLeftBehind()) reportUnsavedPlan();
+  if (previous === null && state.shownStop !== null) {
+    window.scrollTo(0, 0);
+    stopNav.focus();
+  } else if (previous !== null && state.shownStop === null) {
+    document.querySelector(`[data-stop-nav="${previous}"]`)?.focus();
+  }
 }
 
 function showMessage(title, text, action, role) {
@@ -720,8 +776,6 @@ async function load(api, id) {
   state.validation = validation;
   state.dismissed = readDismissed(localStorageOrNull(), id);
   state.people = isShared(state.trip) ? [] : sharedPeople(shares);
-  const first = state.groups.flatMap((group) => group.days)[0];
-  if (first && !state.expandedInit) { state.expanded.add(first.id); state.expandedInit = true; }
 }
 
 // ---- structure: add, move, remove, duplicate ----
@@ -1025,13 +1079,6 @@ async function refreshWhenIdle() {
 document.addEventListener('visibilitychange', refreshWhenIdle);
 window.addEventListener('focus', refreshWhenIdle);
 
-function wirePaneTabs() {
-  nodes.paneTabs.forEach((tab) => tab.addEventListener('click', () => {
-    state.pane = tab.dataset.pane;
-    renderPanes();
-  }));
-}
-
 async function start() {
   const id = parseTripId(location.search);
   const user = await requireUser();
@@ -1063,7 +1110,6 @@ async function start() {
   }
 }
 
-wirePaneTabs();
 start();
 // Plans show as plain lines until the editor bundle is here, then formatted.
 loadRichText().then(() => { if (state.trip) renderDays(); }, () => {});

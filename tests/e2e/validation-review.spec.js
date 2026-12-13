@@ -58,7 +58,7 @@ test('applying “Generate days” saves the generated days into the stop and cl
   expect(batch.body).toMatchObject({ routeStopId: 13, order: 3 });
   expect(batch.body.days).toHaveLength(3);
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 3 days']);
+  await expect(page.locator('#route-list .stop-row').nth(2)).toContainText('Actual: 3');
   await expect(page.locator('#pane-overview')).toContainText('Fix 2 validation issues');
 });
 
@@ -86,7 +86,7 @@ test('applying “Remove stop” runs the server’s call and the page reflects 
   await expect(dialog.getByRole('status')).toHaveText('Fix applied.');
   expect(writes(requests).find((r) => r.method === 'DELETE').path).toBe('/api/trips/1/route-stops/13');
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day']);
+  await expect(page.locator('#route-list .stop-row .day-title')).toHaveText(['Oslo', 'Bergen']);
 });
 
 test('a fix that points outside this trip is refused and nothing is sent', async ({ page }) => {

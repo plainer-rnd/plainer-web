@@ -21,10 +21,12 @@ test('the map pins every stop, numbered like the Route list, with a popup', asyn
   await page.getByRole('button', { name: 'Stop 1: Oslo' }).click();
   await expect(page.locator('.map-popup')).toContainText('1. Oslo');
   await expect(page.locator('.map-popup')).toContainText('Planned: 2 · Actual: 2 · Flight');
-  // the map sits above both lists
+  // the map takes the left and the middle, the route list the right
   const map = await page.locator('#pane-map').boundingBox();
-  const days = await page.locator('#pane-days').boundingBox();
-  expect(map.y + map.height).toBeLessThanOrEqual(days.y);
+  const list = await page.locator('#pane-stops').boundingBox();
+  expect(map.x + map.width).toBeLessThanOrEqual(list.x);
+  expect(Math.abs(map.y - list.y)).toBeLessThan(2);
+  expect(map.width).toBeGreaterThan(list.width * 1.5);
 });
 
 test('hovering a stop in the list highlights its pin and fades the others', async ({ page }) => {
@@ -45,31 +47,17 @@ test('hovering a stop in the list highlights its pin and fades the others', asyn
   await expect(page.locator('.map-pin-wrap.is-dim')).toHaveCount(0);
 });
 
-test('hovering a pin lights up its row in the Route list and its group in the Days list', async ({ page }) => {
+test('hovering a pin lights up its row in the Route list', async ({ page }) => {
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
   await wrap(page, 'Bergen').hover();
   await expect(page.locator('.stop-row.is-pointed')).toHaveCount(1);
   await expect(page.locator('.stop-row.is-pointed')).toContainText('Bergen');
-  await expect(page.locator('.group.is-pointed')).toContainText('Bergen · 1 day');
   await expect(wrap(page, 'Bergen')).toHaveClass(/is-active/);
   await page.mouse.move(0, 0);
   await expect(page.locator('.is-pointed')).toHaveCount(0);
   await expect(page.locator('.map-pin-wrap.is-active')).toHaveCount(0);
-});
-
-test('hovering a stop’s group in the Days list highlights its pin and row', async ({ page }) => {
-  await mockApi(page);
-  await page.goto('/trip/?id=1');
-  await expect(pins(page)).toHaveCount(3);
-  await page.locator('.day-row', { hasText: 'Art and Culture' }).hover();
-  await expect(wrap(page, 'Oslo')).toHaveClass(/is-active/);
-  await expect(wrap(page, 'Bergen')).toHaveClass(/is-dim/);
-  await expect(page.locator('.stop-row.is-pointed')).toContainText('Oslo');
-  await expect(page.locator('.group.is-pointed')).toContainText('Oslo · 2 days');
-  await page.mouse.move(0, 0);
-  await expect(page.locator('.is-pointed')).toHaveCount(0);
 });
 
 test('focusing a pin with the keyboard lights up the lists too', async ({ page }) => {
@@ -140,7 +128,7 @@ const mapsScript = 'https://maps.googleapis.com/maps/api/js*';
 
 async function expectListsWithoutMap(page) {
   await expect(page.locator('#trip-name')).toBeVisible();
-  await expect(page.locator('#days-list .day-row').first()).toBeVisible();
+  await expect(page.locator('#route-list .stop-row').first()).toBeVisible();
   await expect(page.locator('#pane-map')).toBeHidden();
 }
 
@@ -180,26 +168,13 @@ test('stops are joined by a line in route order', async ({ page }) => {
   expect(path).toEqual([3]);
 });
 
-test('a map that was hidden when first drawn is framed once it shows', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
-  await mockApi(page);
-  await page.goto('/trip/?id=1');
-  await expect(page.locator('.map-pin-wrap')).toHaveCount(3);
-  expect(await page.evaluate(() => window.fakeMaps.fits)).toBe(0);
-  await page.getByRole('tab', { name: 'Stops' }).click();
-  await expect.poll(() => page.evaluate(() => window.fakeMaps.fits)).toBe(1);
-});
-
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 800 } });
-  test('the map shows above the Stops and Days lists, not on Overview', async ({ page }) => {
+  test('the map shows on the trip page and on a stop’s page, without sideways scrolling', async ({ page }) => {
     await mockApi(page);
     await page.goto('/trip/?id=1');
-    await expect(page.locator('#pane-map')).toBeHidden(); // Overview tab
-    await page.getByRole('tab', { name: 'Stops' }).click();
-    await expect(page.locator('#pane-map')).toBeVisible();
     await expect(pins(page)).toHaveCount(3);
-    await page.getByRole('tab', { name: 'Days' }).click();
+    await page.getByRole('button', { name: 'Open days for Oslo' }).click();
     await expect(page.locator('#pane-map')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });

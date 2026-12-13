@@ -60,7 +60,7 @@ test('changing the start date updates the range and saves', async ({ page }) => 
 test('editing a day title and plan saves each to its day', async ({ page }) => {
   const requests = [];
   await mockApi(page, { requests });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
 
   await page.getByRole('button', { name: /Edit title of day 1/ }).click();
   await page.getByLabel('title of day 1').fill('Old town');
@@ -183,13 +183,12 @@ test('stops are compact rows; only one opens for editing at a time', async ({ pa
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await expect(page.locator('.stepper')).toHaveCount(0);
-  await expect(page.locator('select')).toHaveCount(0);
+  await expect(page.locator('select:visible')).toHaveCount(0);
 
   const oslo = page.getByRole('button', { name: 'Edit stop Oslo' });
-  const pencil = oslo.locator('.pencil');
-  await expect(pencil).toHaveCSS('opacity', '0');
-  await oslo.hover();
-  await expect(pencil).toHaveCSS('opacity', '1');
+  await expect(oslo).toHaveCSS('opacity', '0');
+  await page.locator('#route-list .stop-row', { hasText: 'Oslo' }).hover();
+  await expect(oslo).toHaveCSS('opacity', '1');
 
   await oslo.click();
   await expect(page.getByRole('group', { name: 'Editing Oslo' })).toBeVisible();
@@ -205,17 +204,23 @@ test('stops are compact rows; only one opens for editing at a time', async ({ pa
   await expect(page.getByRole('button', { name: 'Edit stop Bergen' })).toBeFocused();
 });
 
-test('there is no Done button: clicking outside the open stop closes it', async ({ page }) => {
+test('an open stop closes with Done or by clicking outside it', async ({ page }) => {
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await page.getByRole('button', { name: 'Edit stop Oslo' }).click();
-  await expect(page.getByRole('button', { name: 'Done' })).toHaveCount(0);
+  const done = page.getByRole('button', { name: 'Done' });
+  await expect(done).toHaveClass(/action-btn/); // a round icon button, like Remove
+  await expect(done).toHaveText('');
+  await done.click();
+  await expect(page.locator('.stop-edit')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit stop Oslo' })).toBeFocused();
+  await page.getByRole('button', { name: 'Edit stop Oslo' }).click();
 
   // Clicks inside the editor keep it open
   await page.getByRole('button', { name: 'More planned days for Oslo' }).click();
   await expect(page.locator('.stop-edit')).toHaveCount(1);
 
-  await page.getByRole('heading', { name: 'Days' }).click();
+  await page.getByRole('heading', { name: 'Route' }).click();
   await expect(page.locator('.stop-edit')).toHaveCount(0);
   await expect(page.locator('#route-list')).toContainText('Planned: 3');
 });
@@ -225,12 +230,13 @@ test.describe('phone', () => {
   test('stop controls are tappable and nothing scrolls sideways', async ({ page }) => {
     await mockApi(page);
     await page.goto('/trip/?id=1');
-    await page.getByRole('tab', { name: 'Stops' }).click();
     await page.getByRole('button', { name: 'Edit stop Oslo' }).click();
     const plus = page.getByRole('button', { name: 'More planned days for Oslo' });
-    const box = await plus.boundingBox();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+    for (const control of [plus, page.getByRole('button', { name: 'Done' })]) {
+      const box = await control.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
 });
