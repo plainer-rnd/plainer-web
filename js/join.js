@@ -181,7 +181,8 @@ function watchDays(list) {
     return holder ? Number(holder.dataset.dayId) : null;
   };
   if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
-    list.addEventListener('mouseover', (event) => mapPanel.showDay(idOf(event)));
+    // mousemove, not mouseover: rows sliding under a resting pointer must not move the map.
+    list.addEventListener('mousemove', (event) => mapPanel.showDay(idOf(event)));
     list.addEventListener('mouseleave', () => mapPanel.showDay(null));
   }
   list.addEventListener('focusin', (event) => mapPanel.showDay(idOf(event)));

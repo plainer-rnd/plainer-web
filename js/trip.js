@@ -119,7 +119,8 @@ function pointAtStop(id) {
     return holder ? Number(holder.dataset.dayId) : null;
   };
   if (canHover) {
-    nodes.daysList.addEventListener('mouseover', (event) => mapPanel.showDay(dayIdOf(event)));
+    // mousemove, not mouseover: rows sliding under a resting pointer must not move the map.
+    nodes.daysList.addEventListener('mousemove', (event) => mapPanel.showDay(dayIdOf(event)));
     nodes.daysList.addEventListener('mouseleave', () => mapPanel.showDay(null));
   }
   nodes.daysList.addEventListener('focusin', (event) => mapPanel.showDay(dayIdOf(event)));

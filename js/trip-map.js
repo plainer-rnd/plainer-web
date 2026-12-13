@@ -16,6 +16,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
   let route = null;
   let points = [];
   let fitPending = false;
+  let pointZoom = SINGLE_PIN_ZOOM;
   let lastShape = '';
   let version = 0;
   let activeId = null;
@@ -56,7 +57,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     fitPending = false;
     if (points.length === 1) {
       map.setCenter(points[0]);
-      map.setZoom(SINGLE_PIN_ZOOM);
+      map.setZoom(pointZoom);
       return;
     }
     const bounds = new maps.LatLngBounds();
@@ -112,11 +113,14 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     markers.push({ marker, content, pin });
   }
 
-  async function update(pins, { line = [] } = {}) {
+  // With no pins the map still shows if there is a `center` ({ latitude, longitude }) to look at.
+  // `zoom` is the scale used when there is only one point to frame.
+  async function update(pins, { line = [], center = null, zoom = SINGLE_PIN_ZOOM } = {}) {
     const mine = ++version;
-    section.hidden = pins.length === 0;
-    drawing = pins.length > 0;
-    if (!pins.length) return;
+    const shown = pins.length > 0 || center !== null;
+    section.hidden = !shown;
+    drawing = shown;
+    if (!shown) return;
     try {
       maps = await loadGoogleMaps();
     } catch (error) {
@@ -125,10 +129,10 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     }
     if (mine !== version) return;
 
-    const positions = pins.map((pin) => ({ lat: pin.latitude, lng: pin.longitude }));
+    const positions = (pins.length ? pins : [center]).map((point) => ({ lat: point.latitude, lng: point.longitude }));
     if (!map) {
       map = new maps.Map(canvas, {
-        center: positions[0], zoom: SINGLE_PIN_ZOOM, mapId: googleMaps.mapId,
+        center: positions[0], zoom, mapId: googleMaps.mapId,
         gestureHandling: 'cooperative', mapTypeControl: false, streetViewControl: false,
       });
       popup = new maps.InfoWindow();
@@ -149,7 +153,8 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     applyHighlight();
     openPending();
 
-    const shape = JSON.stringify(positions);
+    pointZoom = zoom;
+    const shape = JSON.stringify([positions, zoom]);
     if (shape !== lastShape) {
       lastShape = shape;
       points = positions;

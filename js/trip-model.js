@@ -354,8 +354,14 @@ export function generatedDaysBody(stopId, order, generated) {
 
 // ---- map ----
 
+// The server stores 0, 0 for a place whose position is unknown.
+export function hasCoordinates({ latitude, longitude }) {
+  return Number.isFinite(latitude) && Number.isFinite(longitude) && (latitude !== 0 || longitude !== 0)
+    && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+}
+
 // Pins for the trip map: stops in route order, numbered like the Route list. A stop whose place has no
-// coordinates (the server stores 0, 0 for "unknown") is left off the map but still counts in the numbering.
+// coordinates is left off the map but still counts in the numbering.
 export function mapPins(groups) {
   return groups
     .filter((group) => group.stop.id !== null)
@@ -369,7 +375,5 @@ export function mapPins(groups) {
       longitude: group.stop.longitude,
       meta: stopMeta(group.stop, group.days.length),
     }))
-    .filter((pin) => Number.isFinite(pin.latitude) && Number.isFinite(pin.longitude)
-      && (pin.latitude !== 0 || pin.longitude !== 0)
-      && Math.abs(pin.latitude) <= 90 && Math.abs(pin.longitude) <= 180);
+    .filter(hasCoordinates);
 }
