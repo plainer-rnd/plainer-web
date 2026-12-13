@@ -141,3 +141,119 @@ test('search still works when Google Maps cannot load', async ({ page }) => {
   await expect(dialog(page).getByRole('button', { name: 'Pin', exact: true })).toBeEnabled();
   await expect(dialog(page).locator('.place-map')).toBeHidden();
 });
+
+const pinned = (plans) => {
+  const details = JSON.parse(JSON.stringify(sampleDetails));
+  Object.entries(plans).forEach(([dayId, description]) => { details[1].days.find((day) => day.id === Number(dayId)).description = description; });
+  return details;
+};
+const threeDays = () => pinned({
+  101: `<p>${link('g-Oslo', 'Harbour')} then ${link('g-Lisbon', 'Railway')}</p>`,
+  102: `<p>${link('g-Stavanger', 'Cliffs')}</p>`,
+  103: `<p>${link('g-Bergen', 'Bryggen')}</p>`,
+});
+
+const mode = (page, name) => page.getByRole('button', { name, exact: true });
+const mapLabels = (page) => page.locator('#pane-map .map-pin');
+const stopSelect = (page) => page.getByRole('combobox', { name: 'Stop' });
+const chip = (page, name) => page.getByRole('group', { name: 'Day', exact: true }).getByRole('button', { name, exact: true });
+const lineLengths = (page) => page.evaluate(() => window.fakeMaps.lines.map((line) => line.options.path.length));
+
+test('the map starts on the route and Days shows one stop’s pins, then one day with its line', async ({ page }) => {
+  await openTrip(page, { details: threeDays() });
+  await expect(mode(page, 'Route')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+  await mode(page, 'Days').click();
+  await expect(stopSelect(page)).toHaveValue('11');
+  await expect(mapLabels(page)).toHaveText(['1·1', '1·2', '2·1']);
+  await expect(chip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+  expect(await lineLengths(page)).toEqual([]);
+  await chip(page, 'Day 1').click();
+  await expect(mapLabels(page)).toHaveText(['1·1', '1·2']);
+  expect(await lineLengths(page)).toEqual([2]);
+  await expect(chip(page, 'Day 1')).toBeFocused();
+  await mode(page, 'Route').click();
+  await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+});
+
+test('pointing at a day in another stop switches to that stop and lights its pins', async ({ page }) => {
+  await openTrip(page, { details: threeDays() });
+  await mode(page, 'Days').click();
+  await page.locator('[data-day-id="103"] .day-title').hover();
+  await expect(stopSelect(page)).toHaveValue('12');
+  await expect(mapLabels(page)).toHaveText(['3·1']);
+  await expect(page.locator('#pane-map .map-pin-wrap')).toHaveClass(/is-active/);
+  await page.getByRole('button', { name: 'Expand day 2' }).click();
+  await expect(stopSelect(page)).toHaveValue('11');
+  await expect(page.locator('#pane-map .map-pin-wrap.is-active')).toHaveText('2·1');
+  await expect(page.locator('#pane-map .map-pin-wrap.is-dim')).toHaveCount(2);
+});
+
+test('clicking a chip in a plan shows its day on the map with the place’s popup', async ({ page }) => {
+  await openTrip(page, { details: threeDays() });
+  await page.locator('#day-101-plan a.place-chip', { hasText: 'Railway' }).click();
+  await expect(mode(page, 'Days')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'Day 1')).toHaveAttribute('aria-pressed', 'true');
+  const popup = page.locator('.map-infowindow');
+  await expect(popup).toContainText('Railway');
+  await expect(popup.getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', /query_place_id=g-Lisbon/);
+  await expect(page.getByRole('textbox', { name: 'plan for day 1' })).toHaveCount(0);
+});
+
+test('a trip with no pins says how to add one and keeps the switch', async ({ page }) => {
+  await openTrip(page);
+  await mode(page, 'Days').click();
+  await expect(page.locator('#pane-map')).toContainText('No places pinned yet. Select text in a day plan and press 📍.');
+  await expect(page.locator('#trip-map')).toBeHidden();
+  await mode(page, 'Route').click();
+  await expect(mapLabels(page)).toHaveCount(3);
+});
+
+test('a new pin appears on the map without a reload', async ({ page }) => {
+  await openTrip(page);
+  await mode(page, 'Days').click();
+  await openEditor(page);
+  await selectFirstWord(page, 8);
+  await pinButton(page).click();
+  await pick(page);
+  await confirm(page);
+  await done(page);
+  await expect(mapLabels(page)).toHaveText(['1·1']);
+});
+
+test('a pasted pin link appears after it is saved', async ({ page }) => {
+  const requests = await openTrip(page);
+  await mode(page, 'Days').click();
+  await openEditor(page);
+  await selectFirstWord(page, 8);
+  page.once('dialog', (prompt) => prompt.accept(href('g-Bergen', 'x')));
+  await page.getByRole('button', { name: 'Link', exact: true }).click();
+  await done(page);
+  await expect(mapLabels(page)).toHaveText(['1·1']);
+  expect(requests.filter((r) => r.path === '/api/trips/1/places').length).toBe(1);
+});
+
+test('if places can’t be fetched the route map still works and nothing is called missing', async ({ page }) => {
+  await openTrip(page, { details: threeDays(), placesStatus: 500 });
+  await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+  await expect(page.locator('#day-101-plan a.place-chip').first()).not.toHaveAttribute('title', /.+/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a place Google no longer knows is marked on its chip', async ({ page }) => {
+  await openTrip(page, { details: withPlan(`<p>${link('gone', 'Old mill')}</p>`) });
+  await expect(page.locator('#day-101-plan a.place-chip')).toHaveAttribute('title', 'Place not found');
+});
+
+test('fourteen day chips do not make a phone scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const details = JSON.parse(JSON.stringify(sampleDetails));
+  for (let i = 0; i < 12; i += 1) {
+    details[1].days.push({ id: 500 + i, tripId: 1, routeStopId: 11, order: 10 + i, title: `More ${i}`, description: '' });
+  }
+  await openTrip(page, { details });
+  await page.getByRole('tab', { name: 'Days' }).click();
+  await mode(page, 'Days').last().click();
+  await expect(page.getByRole('group', { name: 'Day', exact: true }).getByRole('button')).toHaveCount(15);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

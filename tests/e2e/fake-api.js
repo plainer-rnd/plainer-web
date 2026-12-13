@@ -209,6 +209,10 @@ async function mockApi(page, options = {}) {
       const id = decodeURIComponent(placeDetails[1]);
       return json(200, { requestId: 'r', result: { ...place(id.replace('g-', '')), id } });
     }
+    if (/^\/api\/trips\/\d+\/places$/.test(url.pathname) && request.method() === 'GET') {
+      if (options.placesStatus) return json(options.placesStatus, { error: { message: 'boom' } });
+      return json(200, { requestId: 'r', result: Object.keys(COORDS).map((name) => ({ placeId: 'g-' + name, latitude: COORDS[name][0], longitude: COORDS[name][1] })) });
+    }
     const structure = url.pathname.match(/^\/api\/trips\/(\d+)\/(days|route-stops)(?:\/(\d+|reorder))?$/);
     if (structure && request.method() !== 'GET' && !options.writeStatus && details[structure[1]]) {
       const detail = details[structure[1]];

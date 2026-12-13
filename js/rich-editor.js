@@ -56,7 +56,7 @@ function extensions(placeholder) {
 
 // Read-only view of a plan. Call only after loadRichText() resolved.
 // Pinned places show as chips in the day's `colour` with its number; `onPlace(placeId)` takes over their click.
-export function renderRichText(html, { colour, day, onPlace } = {}) {
+export function renderRichText(html, { colour, day, onPlace, missing } = {}) {
   viewSchema ??= tiptap.getSchema(extensions());
   const source = new DOMParser().parseFromString(planToHtml(html), 'text/html').body;
   const doc = tiptap.SchemaParser.fromSchema(viewSchema).parse(source);
@@ -72,6 +72,12 @@ export function renderRichText(html, { colour, day, onPlace } = {}) {
     link.dataset.placeId = placeId;
     if (colour) link.style.setProperty('--pin', colour);
     if (day) link.dataset.day = String(day);
+    // A place that can't be found keeps its ordinary link to Google Maps.
+    if (missing?.(placeId)) {
+      link.title = 'Place not found';
+      link.classList.add('is-missing');
+      return;
+    }
     if (!onPlace) return;
     link.addEventListener('click', (event) => {
       event.preventDefault();

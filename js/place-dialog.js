@@ -39,7 +39,8 @@ export function openPlaceDialog({ api, tripId, stopId, near, query = '', current
     dialog.addEventListener('close', () => { clearTimeout(timer); resolve(result); });
 
     function show(details) {
-      if (!map || !details) return;
+      Object.assign(chosen, { latitude: details.latitude, longitude: details.longitude });
+      if (!map) return;
       const position = { lat: details.latitude, lng: details.longitude };
       if (marker) marker.map = null;
       marker = new maps.marker.AdvancedMarkerElement({ map, position, title: details.name });

@@ -9,7 +9,7 @@ const SINGLE_PIN_ZOOM = 8;
 const LINE_COLOUR = '#7B6FD6';
 
 // `section` holds the map; `canvas` is the element Google draws into. Both stay hidden until there are pins.
-export function createTripMap({ section, canvas }) {
+export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
   let maps = null;
   let map = null;
   let popup = null;
@@ -22,15 +22,25 @@ export function createTripMap({ section, canvas }) {
   let onPoint = () => {};
   const canHover = Boolean(window.matchMedia && window.matchMedia('(hover: hover)').matches);
   let markers = [];
+  let drawing = false;
+  let pendingOpen = null;
 
-  onMapsFailure(() => { section.hidden = true; });
+  const unavailable = () => {
+    section.hidden = true;
+    onUnavailable();
+  };
+  onMapsFailure(unavailable);
 
-  // The stop being pointed at in the list stands out; the other pins fade back.
+  // What is being pointed at in the list (a stop, or a day) stands out; the other pins fade back.
   function applyHighlight() {
-    markers.forEach(({ marker, content, stopId }) => {
-      const active = activeId !== null && stopId === activeId;
+    const matches = ({ pin }) => pin.stopId === activeId || Boolean(pin.dayIds?.includes(activeId));
+    // A day without pins fades nothing.
+    const dimming = activeId !== null && markers.some((item) => !item.pin.dayIds || matches(item));
+    markers.forEach((item) => {
+      const { marker, content } = item;
+      const active = activeId !== null && matches(item);
       content.classList.toggle('is-active', active);
-      content.classList.toggle('is-dim', activeId !== null && !active);
+      content.classList.toggle('is-dim', dimming && !active);
       marker.zIndex = active ? 1000 : 0;
     });
   }
@@ -68,34 +78,49 @@ export function createTripMap({ section, canvas }) {
     ]);
   }
 
+  function showPopup(pin, marker) {
+    popup.setContent(popupFor(pin));
+    popup.open({ map, anchor: marker });
+  }
+
+  function openPending() {
+    const item = markers.find(({ pin }) => pin.id === pendingOpen);
+    pendingOpen = null;
+    if (item) showPopup(item.pin, item.marker);
+  }
+
+  // Opens a pin's popup, waiting for the pins being drawn.
+  function open(pinId) {
+    pendingOpen = pinId;
+    if (!drawing) openPending();
+  }
+
   function addMarker(pin) {
     const content = el('div', { class: 'map-pin-wrap', 'aria-label': pin.title }, [el('span', { class: 'map-pin', text: pin.label })]);
     if (pin.colour) content.style.setProperty('--pin', pin.colour);
     const marker = new maps.marker.AdvancedMarkerElement({
       map, position: { lat: pin.latitude, lng: pin.longitude }, title: pin.title, content, gmpClickable: true,
     });
-    marker.addListener('click', () => {
-      popup.setContent(popupFor(pin));
-      popup.open({ map, anchor: marker });
-    });
+    marker.addListener('click', () => showPopup(pin, marker));
     // Pointing at a pin (mouse or keyboard focus) tells the page, which highlights that stop in its lists.
     if (canHover) {
-      content.addEventListener('mouseenter', () => onPoint(pin.stopId));
+      content.addEventListener('mouseenter', () => onPoint(pin.stopId ?? null));
       content.addEventListener('mouseleave', () => onPoint(null));
     }
-    marker.addEventListener('focusin', () => onPoint(pin.stopId));
+    marker.addEventListener('focusin', () => onPoint(pin.stopId ?? null));
     marker.addEventListener('focusout', () => onPoint(null));
-    markers.push({ marker, content, stopId: pin.stopId });
+    markers.push({ marker, content, pin });
   }
 
   async function update(pins, { line = [] } = {}) {
     const mine = ++version;
     section.hidden = pins.length === 0;
+    drawing = pins.length > 0;
     if (!pins.length) return;
     try {
       maps = await loadGoogleMaps();
     } catch (error) {
-      section.hidden = true; // offline, blocked or refused: the lists below say everything the map does
+      unavailable(); // offline, blocked or refused: the lists below say everything the map does
       return;
     }
     if (mine !== version) return;
@@ -120,7 +145,9 @@ export function createTripMap({ section, canvas }) {
       icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: LINE_COLOUR, strokeOpacity: 0.7, scale: 3 }, offset: '0', repeat: '12px' }],
     });
     pins.forEach(addMarker);
+    drawing = false;
     applyHighlight();
+    openPending();
 
     const shape = JSON.stringify(positions);
     if (shape !== lastShape) {
@@ -131,5 +158,5 @@ export function createTripMap({ section, canvas }) {
     }
   }
 
-  return { update, highlight, onPoint: (handler) => { onPoint = handler; } };
+  return { update, highlight, open, onPoint: (handler) => { onPoint = handler; } };
 }
