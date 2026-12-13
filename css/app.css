@@ -389,7 +389,7 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .rich-text blockquote{border-left:3px solid var(--line2);padding-left:12px;color:var(--t3)}
 .pl .rich-text a{color:var(--green);text-decoration:underline}
 .pl .rich-text a.place-chip{color:inherit;text-decoration:none;border:1.5px solid var(--pin,var(--green));border-radius:999px;padding:0 7px}
-.pl .rich-text a.place-chip::before{content:'📍' attr(data-day) ' ';color:var(--pin,var(--green));font-size:.85em;font-weight:700}
+.pl .rich-text a.place-chip::before{content:'📍' attr(data-label) ' ';color:var(--pin,var(--green));font-size:.85em;font-weight:700}
 /* Highlights are light in both themes; TipTap writes color:inherit inline, so dark text needs !important */
 .pl .rich-text mark{background:#FEF08A;color:#16171B!important;border-radius:3px;padding:0 1px}
 .pl .rich-text.is-editable{cursor:text}

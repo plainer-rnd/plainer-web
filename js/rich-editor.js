@@ -55,7 +55,7 @@ function extensions(placeholder) {
 }
 
 // Read-only view of a plan. Call only after loadRichText() resolved.
-// Pinned places show as chips in the day's `colour` with its number. `onPlace(placeId)` may take over their click
+// Pinned places show as chips in the day's `colour`, labelled like their map pins: day number · position. `onPlace(placeId)` may take over their click
 // by returning true; otherwise the chip stays an ordinary link.
 export function renderRichText(html, { colour, day, onPlace, missing } = {}) {
   viewSchema ??= tiptap.getSchema(extensions());
@@ -64,6 +64,7 @@ export function renderRichText(html, { colour, day, onPlace, missing } = {}) {
   const view = el('div', { class: 'rich-text' });
   view.append(tiptap.SchemaSerializer.fromSchema(viewSchema).serializeFragment(doc.content, { document }));
   view.querySelectorAll('input').forEach((input) => { input.disabled = true; });
+  let position = 0;
   view.querySelectorAll('a[href]').forEach((link) => {
     link.target = '_blank';
     link.rel = 'noopener noreferrer nofollow';
@@ -72,7 +73,8 @@ export function renderRichText(html, { colour, day, onPlace, missing } = {}) {
     link.classList.add('place-chip');
     link.dataset.placeId = placeId;
     if (colour) link.style.setProperty('--pin', colour);
-    if (day) link.dataset.day = String(day);
+    position += 1;
+    if (day) link.dataset.label = `${day}·${position}`;
     // A place that can't be found keeps its ordinary link to Google Maps.
     if (missing?.(placeId)) {
       link.title = 'Place not found';

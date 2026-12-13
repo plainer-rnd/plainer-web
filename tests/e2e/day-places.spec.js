@@ -371,3 +371,11 @@ test('places arriving while a plan is edited leave the caret where it is', async
   await expect.poll(() => saves(requests).length).toBe(1);
   expect(saves(requests)[0].body.description).toBe('<p>Old walls</p>');
 });
+
+test('each chip carries the same label as its pin on the map', async ({ page }) => {
+  await openTrip(page, { details: pinned({ 102: `<p>${link('g-Oslo', 'A')} ${link('g-Bergen', 'B')}</p><p>${link('g-Oslo', 'C')}</p>` }) });
+  await page.getByRole('button', { name: 'Expand day 2' }).click();
+  const chips = page.locator('#day-102-plan a.place-chip');
+  await expect(chips).toHaveCount(3);
+  expect(await chips.evaluateAll((links) => links.map((a) => a.dataset.label))).toEqual(['2·1', '2·2', '2·3']);
+});
