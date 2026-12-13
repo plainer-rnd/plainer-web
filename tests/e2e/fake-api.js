@@ -140,6 +140,7 @@ async function mockApi(page, options = {}) {
         trip: { name: detail.trip.name, startDate: detail.trip.startDate, description: detail.trip.description ?? null },
         routeStops: detail.stops.map((st) => ({ id: st.id, order: st.order, location: st.location, transport: st.transport ?? null, plannedDays: st.plannedDays ?? null })),
         days: detail.days.map((d) => ({ id: d.id, order: d.order, routeStopId: d.routeStopId, title: d.title, description: d.description })),
+        places: Object.keys(COORDS).map((name) => ({ placeId: 'g-' + name, latitude: COORDS[name][0], longitude: COORDS[name][1] })),
       } });
     }
     const linkApply = url.pathname.match(/^\/api\/links\/([0-9a-f-]{36})$/);

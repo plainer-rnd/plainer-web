@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { installFakeFirebase } = require('./fake-firebase');
-const { mockApi, signIn, sampleDetails } = require('./fake-api');
+const { mockApi, signIn, sampleDetails, KNOWN_LINK } = require('./fake-api');
 
 const href = (id, name) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}&query_place_id=${id}`;
 const link = (id, name) => `<a href="${href(id, name).replace(/&/g, '&amp;')}">${name}</a>`;
@@ -256,4 +256,43 @@ test('fourteen day chips do not make a phone scroll sideways', async ({ page }) 
   await mode(page, 'Days').last().click();
   await expect(page.getByRole('group', { name: 'Day', exact: true }).getByRole('button')).toHaveCount(15);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('a visitor with a share link sees both modes and the chips, using only the preview', async ({ page }) => {
+  await page.context().clearCookies();
+  await page.addInitScript(() => sessionStorage.removeItem('fakeUser'));
+  const requests = await (async () => {
+    const calls = [];
+    await mockApi(page, { requests: calls, details: threeDays() });
+    await page.goto(`/join-shared-trip?code=${KNOWN_LINK}`);
+    return calls;
+  })();
+  await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+  await page.locator('#day-101-plan a.place-chip', { hasText: 'Railway' }).click();
+  await expect(mode(page, 'Days')).toHaveAttribute('aria-pressed', 'true');
+  await expect(mapLabels(page)).toHaveText(['1·1', '1·2']);
+  await expect(page.locator('.map-infowindow')).toContainText('Railway');
+  await page.locator('[data-day-id="103"] .num').hover();
+  await expect(mapLabels(page)).toHaveText(['3·1']);
+  expect(requests.filter((r) => r.path.startsWith('/api/trips'))).toEqual([]);
+});
+
+test('a visitor of a trip without pins is not told how to pin', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.removeItem('fakeUser'));
+  await mockApi(page);
+  await page.goto(`/join-shared-trip?code=${KNOWN_LINK}`);
+  await mode(page, 'Days').click();
+  await expect(page.locator('#pane-map .map-empty')).toHaveText('No places pinned yet.');
+});
+
+test('a trip shared with you shows the pins but no way to pin', async ({ page }) => {
+  const details = threeDays();
+  details[5] = { ...details[1], trip: { ...sampleDetails[1].trip, id: 5, shareId: 50, sharedBy: 'Olena' } };
+  await mockApi(page, { details });
+  await page.goto('/trip/?id=5');
+  await mode(page, 'Days').click();
+  await expect(mapLabels(page)).toHaveText(['1·1', '1·2', '2·1']);
+  await expect(page.locator('#day-101-plan a.place-chip')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Edit plan/ })).toHaveCount(0);
+  await expect(pinButton(page)).toHaveCount(0);
 });
