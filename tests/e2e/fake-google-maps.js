@@ -11,6 +11,7 @@
       this.zoom = options.zoom || 1;
       this.layer = document.createElement('div');
       this.layer.className = 'fake-map';
+      this.layer.style.minHeight = '10px';
       div.append(this.layer);
       state.maps.push(this);
     }

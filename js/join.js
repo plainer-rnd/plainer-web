@@ -8,6 +8,7 @@ import { fetchLinkPreview } from './public-api.js';
 import { createTripMap } from './trip-map.js';
 import { parseStartDate } from './trips-model.js';
 import { loadRichText, renderRichText, richTextReady } from './rich-editor.js';
+import { dayColour } from './places-model.js';
 import {
   stopFromDto, dayFromDto, buildItinerary, tripDatesLabel, dayDateLabel, stopMeta, plural, mapPins,
 } from './trip-model.js';
@@ -119,7 +120,7 @@ function dayRow(day) {
 
 // Until the editor bundle has loaded, the plan shows as plain lines.
 function planView(day) {
-  if (richTextReady()) return renderRichText(day.description);
+  if (richTextReady()) return renderRichText(day.description, { colour: dayColour(day.number), day: day.number });
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 

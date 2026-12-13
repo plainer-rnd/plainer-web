@@ -17,6 +17,8 @@ import { confirmDialog, openDialog } from './dialogs.js';
 import { openShareDialog } from './share-dialog.js';
 import { openGenerateDaysDialog } from './ai-days-dialog.js';
 import { createTripMap } from './trip-map.js';
+import { openPlaceDialog } from './place-dialog.js';
+import { dayColour } from './places-model.js';
 import { createTripChat } from './trip-chat.js';
 import { openReviewDialog } from './validation-review.js';
 import { readDismissed, reviewCounts, writeDismissed } from './validation-model.js';
@@ -285,7 +287,7 @@ function planContent(day) {
 
 // Until the editor bundle has loaded, the plan shows as plain lines.
 function planView(day) {
-  if (richTextReady()) return renderRichText(day.description);
+  if (richTextReady()) return renderRichText(day.description, { colour: dayColour(day.number), day: day.number });
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
@@ -303,10 +305,18 @@ async function startPlanEdit(day) {
     label: `plan for day ${day.number}`,
     placeholder: 'Plan your day…',
     onFinish: (html) => finishPlanEdit(day, html),
+    onPinPlace: ({ text, current }) => pinPlace(day, text, current),
   });
   planEditor = { dayId: day.id, ...editor };
   renderDays();
   editor.focus();
+}
+
+// Place search for a day favours results near that day's stop.
+function pinPlace(day, text, current) {
+  const stop = state.groups.find((group) => group.days.some((other) => other.id === day.id))?.stop;
+  const near = stop && (stop.latitude || stop.longitude) ? { latitude: stop.latitude, longitude: stop.longitude } : null;
+  return openPlaceDialog({ api: state.api, tripId: state.id, stopId: stop?.id, near, query: text, current });
 }
 
 function finishPlanEdit(day, html) {

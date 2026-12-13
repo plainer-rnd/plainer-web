@@ -204,6 +204,11 @@ async function mockApi(page, options = {}) {
     if (url.pathname.endsWith('/locations') && request.method() === 'GET') {
       return json(200, { requestId: 'r', result: { sessionToken: 'tok', locations: [{ id: 'g-Stavanger', mainText: 'Stavanger', secondaryText: 'Norway' }] } });
     }
+    const placeDetails = url.pathname.match(/^\/api\/trips\/\d+\/locations\/([^/]+)$/);
+    if (placeDetails && request.method() === 'GET') {
+      const id = decodeURIComponent(placeDetails[1]);
+      return json(200, { requestId: 'r', result: { ...place(id.replace('g-', '')), id } });
+    }
     const structure = url.pathname.match(/^\/api\/trips\/(\d+)\/(days|route-stops)(?:\/(\d+|reorder))?$/);
     if (structure && request.method() !== 'GET' && !options.writeStatus && details[structure[1]]) {
       const detail = details[structure[1]];

@@ -1,5 +1,6 @@
 import { el } from './dom.js';
 import { MAX_PLAN_CHARS, planCounter, planToHtml, visibleLength } from './trip-model.js';
+import { parsePinHref, pinHref } from './places-model.js';
 
 // Day plans are rich text written by TipTap: here (js/vendor/tiptap.js) and in the iPhone app (TenTap, the same
 // TipTap version), so both read and write the same HTML. The server keeps the same subset (RichTextHtml).
@@ -54,7 +55,8 @@ function extensions(placeholder) {
 }
 
 // Read-only view of a plan. Call only after loadRichText() resolved.
-export function renderRichText(html) {
+// Pinned places show as chips in the day's `colour` with its number; `onPlace(placeId)` takes over their click.
+export function renderRichText(html, { colour, day, onPlace } = {}) {
   viewSchema ??= tiptap.getSchema(extensions());
   const source = new DOMParser().parseFromString(planToHtml(html), 'text/html').body;
   const doc = tiptap.SchemaParser.fromSchema(viewSchema).parse(source);
@@ -64,14 +66,26 @@ export function renderRichText(html) {
   view.querySelectorAll('a[href]').forEach((link) => {
     link.target = '_blank';
     link.rel = 'noopener noreferrer nofollow';
+    const placeId = parsePinHref(link.getAttribute('href'));
+    if (!placeId) return;
+    link.classList.add('place-chip');
+    link.dataset.placeId = placeId;
+    if (colour) link.style.setProperty('--pin', colour);
+    if (day) link.dataset.day = String(day);
+    if (!onPlace) return;
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      onPlace(placeId);
+    });
   });
   return view;
 }
 
 // The plan editor. It saves when it loses focus, on Done or Ctrl/Cmd+Enter; Esc puts the old plan back.
 // onFinish(html) gets the new HTML ('' when empty), or null when nothing changed or the edit was cancelled.
+// onPinPlace({ text, current }), when given, adds the pin button; it resolves like openPlaceDialog().
 // Call only after loadRichText() resolved.
-export function createPlanEditor({ html, label, placeholder, onFinish }) {
+export function createPlanEditor({ html, label, placeholder, onFinish, onPinPlace }) {
   const mount = el('div', { class: 'rich-editor-body' });
   const editor = new tiptap.Editor({
     element: mount,
@@ -118,7 +132,15 @@ export function createPlanEditor({ html, label, placeholder, onFinish }) {
     }
   };
 
-  const toolbar = createToolbar(editor, prompt);
+  const pinPlace = onPinPlace && (async () => {
+    prompting = true;
+    try {
+      await editPin(editor, onPinPlace);
+    } finally {
+      prompting = false;
+    }
+  });
+  const toolbar = createToolbar(editor, prompt, pinPlace);
   const wrapper = el('div', { class: 'rich-editor' }, [
     toolbar.element,
     mount,
@@ -126,7 +148,10 @@ export function createPlanEditor({ html, label, placeholder, onFinish }) {
   ]);
 
   editor.on('update', updateCounter);
-  editor.on('transaction', toolbar.update);
+  editor.on('transaction', () => {
+    leavePinAtItsEnd(editor);
+    toolbar.update();
+  });
   done.addEventListener('click', () => finish(true));
   wrapper.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -163,7 +188,60 @@ const FORMAT_BUTTONS = [
   { label: 'Quote', text: '❝', run: (chain) => chain.toggleBlockquote(), active: ['blockquote'] },
 ];
 
-function createToolbar(editor, prompt) {
+// The pin the selection starts in, if any.
+function pinAtSelection(editor) {
+  const placeId = parsePinHref(editor.getAttributes('link').href);
+  return placeId ? { placeId } : null;
+}
+
+// Links normally grow when you type at their end. A pin must not: its words name a place.
+function leavePinAtItsEnd(editor) {
+  const { state } = editor;
+  const { empty, $from } = state.selection;
+  const type = state.schema.marks.link;
+  if (!empty) return;
+  const pin = $from.marks().find((mark) => mark.type === type && parsePinHref(mark.attrs.href));
+  if (!pin || (state.storedMarks && !type.isInSet(state.storedMarks))) return;
+  if ($from.nodeAfter && pin.isInSet($from.nodeAfter.marks)) return;
+  editor.view.dispatch(state.tr.removeStoredMark(type));
+}
+
+// A place pin names the words of one line.
+function canPin({ state }) {
+  const { $from, $to } = state.selection;
+  return $from.parent.inlineContent && $from.sameParent($to);
+}
+
+// The selection without the spaces a double click tends to include.
+function selectedWords(editor) {
+  let { from, to } = editor.state.selection;
+  const text = editor.state.doc.textBetween(from, to);
+  from += text.length - text.trimStart().length;
+  to -= text.length - text.trimEnd().length;
+  return { from, to: Math.max(from, to), text: text.trim() };
+}
+
+async function editPin(editor, onPinPlace) {
+  const current = pinAtSelection(editor);
+  if (current) editor.commands.extendMarkRange('link');
+  const { from, to, text } = selectedWords(editor);
+  const result = await onPinPlace({ text, current: current && { ...current, name: text } });
+  if (editor.isDestroyed) return;
+  // Closing the dialog leaves the browser's caret elsewhere, so the selection is put back first.
+  const chain = editor.chain().focus().setTextSelection({ from, to });
+  if (result?.remove) {
+    chain.unsetLink();
+  } else if (result && text) {
+    chain.setLink({ href: pinHref(result.placeId, text) }).setTextSelection(to);
+  } else if (result) {
+    const link = { type: 'link', attrs: { href: pinHref(result.placeId, result.name) } };
+    chain.insertContent([{ type: 'text', text: result.name, marks: [link] }, { type: 'text', text: ' ' }]);
+  }
+  chain.run();
+  editor.view.focus(); // writes the editor's selection back to the page even when it did not change
+}
+
+function createToolbar(editor, prompt, pinPlace) {
   const buttons = FORMAT_BUTTONS.map((spec) => {
     const button = toolButton(spec.label, spec.text, spec.className, () => spec.run(editor.chain().focus()).run());
     return { button, isActive: () => editor.isActive(...spec.active) };
@@ -171,6 +249,11 @@ function createToolbar(editor, prompt) {
 
   const link = toolButton('Link', '🔗', 'tb-link', () => editLink(editor, prompt));
   buttons.push({ button: link, isActive: () => editor.isActive('link') });
+
+  if (pinPlace) {
+    const pin = toolButton('Pin a place', '📍', 'tb-pin', pinPlace);
+    buttons.push({ button: pin, isActive: () => Boolean(pinAtSelection(editor)), isEnabled: () => canPin(editor) });
+  }
 
   const color = swatchMenu('Text color', 'A', 'tb-color', TEXT_COLORS, (value) => {
     const chain = editor.chain().focus();
@@ -191,7 +274,10 @@ function createToolbar(editor, prompt) {
 
   return {
     element,
-    update: () => buttons.forEach(({ button, isActive }) => button.setAttribute('aria-pressed', String(isActive()))),
+    update: () => buttons.forEach(({ button, isActive, isEnabled }) => {
+      button.setAttribute('aria-pressed', String(isActive()));
+      if (isEnabled) button.disabled = !isEnabled();
+    }),
     closePopover: () => menus.some((menu) => menu.close()),
   };
 }

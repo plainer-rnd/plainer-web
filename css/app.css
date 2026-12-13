@@ -388,6 +388,8 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .rich-text ul[data-type="taskList"]>li>div{flex:1;min-width:0}
 .pl .rich-text blockquote{border-left:3px solid var(--line2);padding-left:12px;color:var(--t3)}
 .pl .rich-text a{color:var(--green);text-decoration:underline}
+.pl .rich-text a.place-chip{color:inherit;text-decoration:none;border:1.5px solid var(--pin,var(--green));border-radius:999px;padding:0 7px}
+.pl .rich-text a.place-chip::before{content:'📍' attr(data-day) ' ';color:var(--pin,var(--green));font-size:.85em;font-weight:700}
 /* Highlights are light in both themes; TipTap writes color:inherit inline, so dark text needs !important */
 .pl .rich-text mark{background:#FEF08A;color:#16171B!important;border-radius:3px;padding:0 1px}
 .pl .rich-text.is-editable{cursor:text}
@@ -397,7 +399,7 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .rich-editor{border:1.5px solid var(--green);border-radius:12px;background:var(--surface);overflow:hidden}
 .pl .rich-toolbar{display:flex;flex-wrap:wrap;gap:2px;padding:6px;border-bottom:1px solid var(--line);background:var(--field)}
 .pl .rich-toolbar .tb{min-width:32px;height:32px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.pl .rich-toolbar .tb:hover{background:var(--line)}
+.pl .rich-toolbar .tb:hover{background:var(--line)}.pl .rich-toolbar .tb:disabled{opacity:.4;cursor:default;background:transparent}
 .pl .rich-toolbar .tb[aria-pressed="true"],.pl .rich-toolbar .tb[aria-expanded="true"]{background:var(--mint);color:var(--mint-t)}
 .pl .rich-toolbar .tb-bold{font-weight:800}.pl .rich-toolbar .tb-italic{font-style:italic;font-family:Georgia,serif}
 .pl .rich-toolbar .tb-underline{text-decoration:underline}.pl .rich-toolbar .tb-strike{text-decoration:line-through}
@@ -418,6 +420,9 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .dialog h2{margin:0 0 8px;font-size:22px}
 .pl .dialog p{margin:0 0 12px}
 .pl .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:8px}
+.pl .place-map{height:200px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--field);margin:8px 0}
+.pl .place-map[hidden]{display:none}
+.pl .place-remove{margin-right:auto}
 @media (max-width:720px){
   .pl .trip-head{min-width:0;flex:1}
   .pl .trip-actions{flex-direction:column-reverse;align-items:flex-end;gap:6px}
