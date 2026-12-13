@@ -65,10 +65,17 @@
 
   class InfoWindow {
     setContent(node) { this.content = node; }
+    setHeaderContent(node) { this.header = node; }
     open({ map }) {
       this.close();
       this.box = document.createElement('div');
       this.box.className = 'map-infowindow';
+      if (this.header) {
+        const header = document.createElement('div');
+        header.className = 'map-infowindow-header';
+        header.append(this.header);
+        this.box.append(header);
+      }
       this.box.append(this.content);
       map.layer.append(this.box);
     }

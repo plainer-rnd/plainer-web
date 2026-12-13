@@ -193,7 +193,8 @@ test('clicking a chip in a plan shows its day on the map with the place’s popu
   await page.locator('#day-101-plan a.place-chip', { hasText: 'Railway' }).click();
   await expect(chip(page, 'Day 1')).toHaveAttribute('aria-pressed', 'true');
   const popup = page.locator('.map-infowindow');
-  await expect(popup).toContainText('Railway');
+  // the name shares the header row with Google's close button
+  await expect(popup.locator('.map-infowindow-header')).toContainText('Railway');
   await expect(popup.getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', /query_place_id=g-Lisbon/);
   await expect(page.getByRole('textbox', { name: 'plan for day 1' })).toHaveCount(0);
 });

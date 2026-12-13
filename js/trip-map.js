@@ -82,8 +82,6 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
 
   function popupFor(pin) {
     return el('div', { class: 'map-popup' }, [
-      // Names are user data: the popup is built from DOM nodes, never from an HTML string.
-      el('b', { text: pin.heading }),
       el('span', { class: 'muted small', text: pin.meta }),
       pin.href ? el('a', { href: pin.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open in Google Maps' }) : null,
       actionFor(pin),
@@ -91,6 +89,8 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
   }
 
   function showPopup(pin, marker) {
+    // The name goes in Google's header, on the close button's row. It is user data, so a DOM node, never a string.
+    popup.setHeaderContent(el('b', { class: 'map-popup-title', text: pin.heading }));
     popup.setContent(popupFor(pin));
     popup.open({ map, anchor: marker });
   }
