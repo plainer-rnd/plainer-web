@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { installFakeFirebase } = require('./fake-firebase');
-const { mockApi, signIn, sampleDetails } = require('./fake-api');
+const { mockApi, signIn, sampleDetails, KNOWN_LINK } = require('./fake-api');
 
 const clone = () => JSON.parse(JSON.stringify(sampleDetails));
 const openDays = (page, name) => page.getByRole('button', { name: `Open days for ${name}` });
@@ -166,4 +166,38 @@ test('a day added just before switching stays with its stop', async ({ page }) =
   await expect(page.locator('.day-row')).toHaveCount(1);
   await picker(page).selectOption({ label: 'Oslo' });
   await expect(page.locator('.day-row')).toHaveCount(3);
+});
+
+const boxes = async (page) => [await page.locator('#pane-map').boundingBox(), await page.locator('#pane-days:visible, #pane-stops:visible').boundingBox()];
+
+for (const [name, path] of [['trip', '/trip/?id=1'], ['shared', `/join-shared-trip?code=${KNOWN_LINK}`]]) {
+  test(`on a wide screen the ${name} page has the route beside the map, and days below it`, async ({ page }) => {
+    await open(page, path);
+    await expect(page.locator('.map-pin')).toHaveCount(3);
+    let [map, list] = await boxes(page);
+    expect(map.x + map.width).toBeLessThanOrEqual(list.x);
+    await openDays(page, 'Oslo').click();
+    [map, list] = await boxes(page);
+    expect(map.y + map.height).toBeLessThanOrEqual(list.y);
+    expect(Math.abs(map.width - list.width)).toBeLessThan(2);
+  });
+}
+
+test('on a phone the route is below the map', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page);
+  await expect(page.locator('.map-pin')).toHaveCount(3);
+  const [map, list] = await boxes(page);
+  expect(map.y + map.height).toBeLessThanOrEqual(list.y);
+  expect(Math.abs(map.width - list.width)).toBeLessThan(2);
+});
+
+test('with no map the route takes the whole width', async ({ page }) => {
+  const details = clone();
+  details[1].stops.forEach((stop) => { stop.location = { ...stop.location, latitude: 0, longitude: 0 }; });
+  await open(page, '/trip/?id=1', { details });
+  await expect(page.locator('#pane-map')).toBeHidden();
+  const list = await page.locator('#pane-stops').boundingBox();
+  const header = await page.locator('#pane-overview').boundingBox();
+  expect(Math.abs(list.width - header.width)).toBeLessThan(2);
 });

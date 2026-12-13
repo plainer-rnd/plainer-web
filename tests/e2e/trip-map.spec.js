@@ -21,10 +21,12 @@ test('the map pins every stop, numbered like the Route list, with a popup', asyn
   await page.getByRole('button', { name: 'Stop 1: Oslo' }).click();
   await expect(page.locator('.map-popup')).toContainText('1. Oslo');
   await expect(page.locator('.map-popup')).toContainText('Planned: 2 · Actual: 2 · Flight');
-  // the map sits above the route list
+  // the map takes the left and the middle, the route list the right
   const map = await page.locator('#pane-map').boundingBox();
   const list = await page.locator('#pane-stops').boundingBox();
-  expect(map.y + map.height).toBeLessThanOrEqual(list.y);
+  expect(map.x + map.width).toBeLessThanOrEqual(list.x);
+  expect(Math.abs(map.y - list.y)).toBeLessThan(2);
+  expect(map.width).toBeGreaterThan(list.width * 1.5);
 });
 
 test('hovering a stop in the list highlights its pin and fades the others', async ({ page }) => {

@@ -316,6 +316,15 @@ textarea.inline-input{resize:vertical;line-height:1.55;padding:6px 8px}
 .pl .attention{background:var(--draft-bg);border-color:transparent}
 .pl .days-col{min-width:0;display:flex;flex-direction:column;gap:12px}
 .pl .route-col{min-width:0;display:flex;flex-direction:column;gap:12px}
+/* The map and what goes with it: stacked on a stop's days; on the route, the list sits beside the map
+   where there is room for both. */
+.pl .trip-stage{display:flex;flex-direction:column;gap:24px}
+.pl .trip-stage>.trip-map-pane{margin:0}
+.pl .trip-stage:has(>.route-col:not([hidden])){flex-direction:row;flex-wrap:wrap;align-items:flex-start}
+.pl .trip-stage>.route-col{flex:1 1 360px}
+.pl .trip-stage:has(>.route-col:not([hidden]))>.trip-map-pane{flex:999 1 520px}
+.pl .trip-stage:has(>.route-col:not([hidden])) .trip-map{height:min(70vh,560px)}
+@media (max-width:720px){.pl .trip-stage{gap:16px}.pl .trip-stage:has(>.route-col:not([hidden])) .trip-map{height:280px}}
 .pl .overview[hidden],.pl .days-col[hidden],.pl .route-col[hidden],#stop-nav[hidden]{display:none}
 .pl .stop-nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .pl .stop-back{border:0;background:transparent;padding:0 4px;font-family:inherit;cursor:pointer}
