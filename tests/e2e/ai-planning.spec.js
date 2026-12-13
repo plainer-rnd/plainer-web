@@ -147,6 +147,15 @@ test.describe('Generate days with AI (days list)', () => {
     await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 3 days']);
   });
 
+  test('replacing days says how many pinned places go with them', async ({ page }) => {
+    const details = JSON.parse(JSON.stringify(require('./fake-api').sampleDetails));
+    details[1].days.find((day) => day.id === 101).description = '<p><a href="https://www.google.com/maps/search/?api=1&amp;query=Oslo&amp;query_place_id=g-Oslo">Harbour</a></p>';
+    await mockApi(page, { details });
+    const dialog = await openGenerate(page, 'Oslo');
+    await expect(dialog.getByLabel('Replace the 2 existing days (removes 1 pinned place)')).toBeVisible();
+    await expect(dialog.getByLabel('Keep the 2 days and add these after')).toBeVisible();
+  });
+
   test('the choices survive a failure (replace stays selected)', async ({ page }) => {
     await mockApi(page, { generateStatus: 500, generateMessage: 'Nope.' });
     const dialog = await openGenerate(page, 'Oslo');

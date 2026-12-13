@@ -4,6 +4,8 @@ const { mockApi, signIn, sampleDetails } = require('./fake-api');
 
 const clone = () => JSON.parse(JSON.stringify(sampleDetails));
 const pins = (page) => page.locator('.map-pin');
+const wrap = (page, name) => page.locator(`.map-pin-wrap[aria-label$="${name}"]`);
+const marker = (page, name) => page.getByRole('button', { name: new RegExp(`^Stop \\d: ${name}$`) });
 
 test.beforeEach(async ({ page }) => {
   await installFakeFirebase(page);
@@ -15,7 +17,7 @@ test('the map pins every stop, numbered like the Route list, with a popup', asyn
   await page.goto('/trip/?id=1');
   await expect(page.locator('#pane-map')).toBeVisible();
   await expect(pins(page)).toHaveText(['1', '2', '3']);
-  await expect(page.locator('.leaflet-marker-icon').first()).toHaveAttribute('aria-label', 'Stop 1: Oslo');
+  await expect(page.locator('.map-pin-wrap').first()).toHaveAttribute('aria-label', 'Stop 1: Oslo');
   await page.getByRole('button', { name: 'Stop 1: Oslo' }).click();
   await expect(page.locator('.map-popup')).toContainText('1. Oslo');
   await expect(page.locator('.map-popup')).toContainText('Planned: 2 · Actual: 2 · Flight');
@@ -29,8 +31,8 @@ test('hovering a stop in the list highlights its pin and fades the others', asyn
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
-  const pin = (name) => page.locator(`.leaflet-marker-icon[aria-label$="${name}"]`);
-  await expect(page.locator('.leaflet-marker-icon.is-active')).toHaveCount(0);
+  const pin = (name) => wrap(page, name);
+  await expect(page.locator('.map-pin-wrap.is-active')).toHaveCount(0);
   await page.locator('.stop-row', { hasText: 'Bergen' }).hover();
   await expect(pin('Bergen')).toHaveClass(/is-active/);
   await expect(pin('Oslo')).toHaveClass(/is-dim/);
@@ -39,22 +41,22 @@ test('hovering a stop in the list highlights its pin and fades the others', asyn
   await expect(pin('Flåm')).toHaveClass(/is-active/);
   await expect(pin('Bergen')).toHaveClass(/is-dim/);
   await page.mouse.move(0, 0);
-  await expect(page.locator('.leaflet-marker-icon.is-active')).toHaveCount(0);
-  await expect(page.locator('.leaflet-marker-icon.is-dim')).toHaveCount(0);
+  await expect(page.locator('.map-pin-wrap.is-active')).toHaveCount(0);
+  await expect(page.locator('.map-pin-wrap.is-dim')).toHaveCount(0);
 });
 
 test('hovering a pin lights up its row in the Route list and its group in the Days list', async ({ page }) => {
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
-  await page.locator('.leaflet-marker-icon[aria-label$="Bergen"]').hover();
+  await wrap(page, 'Bergen').hover();
   await expect(page.locator('.stop-row.is-pointed')).toHaveCount(1);
   await expect(page.locator('.stop-row.is-pointed')).toContainText('Bergen');
   await expect(page.locator('.group.is-pointed')).toContainText('Bergen · 1 day');
-  await expect(page.locator('.leaflet-marker-icon[aria-label$="Bergen"]')).toHaveClass(/is-active/);
+  await expect(wrap(page, 'Bergen')).toHaveClass(/is-active/);
   await page.mouse.move(0, 0);
   await expect(page.locator('.is-pointed')).toHaveCount(0);
-  await expect(page.locator('.leaflet-marker-icon.is-active')).toHaveCount(0);
+  await expect(page.locator('.map-pin-wrap.is-active')).toHaveCount(0);
 });
 
 test('hovering a stop’s group in the Days list highlights its pin and row', async ({ page }) => {
@@ -62,8 +64,8 @@ test('hovering a stop’s group in the Days list highlights its pin and row', as
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
   await page.locator('.day-row', { hasText: 'Art and Culture' }).hover();
-  await expect(page.locator('.leaflet-marker-icon[aria-label$="Oslo"]')).toHaveClass(/is-active/);
-  await expect(page.locator('.leaflet-marker-icon[aria-label$="Bergen"]')).toHaveClass(/is-dim/);
+  await expect(wrap(page, 'Oslo')).toHaveClass(/is-active/);
+  await expect(wrap(page, 'Bergen')).toHaveClass(/is-dim/);
   await expect(page.locator('.stop-row.is-pointed')).toContainText('Oslo');
   await expect(page.locator('.group.is-pointed')).toContainText('Oslo · 2 days');
   await page.mouse.move(0, 0);
@@ -74,9 +76,9 @@ test('focusing a pin with the keyboard lights up the lists too', async ({ page }
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
-  await page.locator('.leaflet-marker-icon[aria-label$="Flåm"]').focus();
+  await marker(page, 'Flåm').focus();
   await expect(page.locator('.stop-row.is-pointed')).toContainText('Flåm');
-  await page.locator('.leaflet-marker-icon[aria-label$="Flåm"]').blur();
+  await marker(page, 'Flåm').blur();
   await expect(page.locator('.is-pointed')).toHaveCount(0);
 });
 
@@ -85,12 +87,12 @@ test('keyboard focus on a stop highlights it too, and the highlight survives an 
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
   await page.getByRole('button', { name: 'Edit stop Oslo' }).focus();
-  await expect(page.locator('.leaflet-marker-icon[aria-label$="Oslo"]')).toHaveClass(/is-active/);
+  await expect(wrap(page, 'Oslo')).toHaveClass(/is-active/);
   await page.getByRole('button', { name: 'Edit stop Oslo' }).click();
   await page.getByRole('button', { name: 'More planned days for Oslo' }).click();
-  await expect(page.locator('.leaflet-marker-icon[aria-label$="Oslo"]')).toHaveClass(/is-active/);
+  await expect(wrap(page, 'Oslo')).toHaveClass(/is-active/);
   await page.mouse.click(5, 5);
-  await expect(page.locator('.leaflet-marker-icon.is-active')).toHaveCount(0);
+  await expect(page.locator('.map-pin-wrap.is-active')).toHaveCount(0);
 });
 
 test('stops without coordinates are left off but keep their number', async ({ page }) => {
@@ -109,7 +111,7 @@ test('a trip with no known places has no map', async ({ page }) => {
   await page.goto('/trip/?id=1');
   await expect(page.locator('#trip-name')).toBeVisible();
   await expect(page.locator('#pane-map')).toBeHidden();
-  await expect(page.locator('.leaflet-container')).toHaveCount(0);
+  await expect(page.locator('.fake-map')).toHaveCount(0);
 });
 
 test('removing a stop removes its pin', async ({ page }) => {
@@ -129,31 +131,63 @@ test('stop names are shown as text in the popup, never as markup', async ({ page
   await mockApi(page, { details });
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
-  await page.locator('.leaflet-marker-icon').first().click();
+  await page.locator('.map-pin-wrap').first().click();
   await expect(page.locator('.map-popup b')).toContainText(evil);
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();
 });
 
-test('if the map library can’t load, the page still works without the map', async ({ page }) => {
-  await mockApi(page);
-  await page.route('https://cdnjs.cloudflare.com/ajax/libs/leaflet/**', (route) => route.abort());
-  await page.goto('/trip/?id=1');
+const mapsScript = 'https://maps.googleapis.com/maps/api/js*';
+
+async function expectListsWithoutMap(page) {
   await expect(page.locator('#trip-name')).toBeVisible();
   await expect(page.locator('#days-list .day-row').first()).toBeVisible();
   await expect(page.locator('#pane-map')).toBeHidden();
+}
+
+test('if the map library can’t load, the page still works without the map', async ({ page }) => {
+  await mockApi(page);
+  await page.route(mapsScript, (route) => route.abort());
+  await page.goto('/trip/?id=1');
+  await expectListsWithoutMap(page);
 });
 
-test('the map is loaded from the pinned Leaflet version with integrity checks', async ({ page }) => {
+test('if Google refuses the key, the map is hidden and the lists keep working', async ({ page }) => {
   await mockApi(page);
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
-  const tags = await page.evaluate(() => [...document.querySelectorAll('script[src*="leaflet"], link[href*="leaflet"]')].map((n) => [n.src || n.href, n.integrity, n.crossOrigin]));
-  expect(tags).toHaveLength(2);
-  for (const [url, integrity, cors] of tags) {
-    expect(url).toContain('/ajax/libs/leaflet/1.9.4/');
-    expect(integrity).toMatch(/^sha512-/);
-    expect(cors).toBe('anonymous');
-  }
+  await page.evaluate(() => window.gm_authFailure());
+  await expectListsWithoutMap(page);
+  await page.getByRole('button', { name: 'Edit stop Oslo' }).click();
+  await page.getByRole('button', { name: 'More planned days for Oslo' }).click();
+  await expect(page.locator('#pane-map')).toBeHidden();
+});
+
+test('the map is loaded once from Google with the configured key and map ID', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await expect(pins(page)).toHaveCount(3);
+  const sources = await page.evaluate(() => [...document.querySelectorAll('script[src*="maps.googleapis.com"]')].map((n) => n.src));
+  expect(sources).toHaveLength(1);
+  expect(sources[0]).toContain('key=test-maps-key');
+  expect(await page.evaluate(() => window.fakeMaps.maps[0].options.mapId)).toBe('test-map-id');
+});
+
+test('stops are joined by a line in route order', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await expect(pins(page)).toHaveCount(3);
+  const path = await page.evaluate(() => window.fakeMaps.lines.map((line) => line.options.path.length));
+  expect(path).toEqual([3]);
+});
+
+test('a map that was hidden when first drawn is framed once it shows', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await expect(page.locator('.map-pin-wrap')).toHaveCount(3);
+  expect(await page.evaluate(() => window.fakeMaps.fits)).toBe(0);
+  await page.getByRole('tab', { name: 'Stops' }).click();
+  await expect.poll(() => page.evaluate(() => window.fakeMaps.fits)).toBe(1);
 });
 
 test.describe('phone', () => {
@@ -169,4 +203,13 @@ test.describe('phone', () => {
     await expect(page.locator('#pane-map')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
+});
+
+test('the wheel zooms the map only with Ctrl or ⌘ held, so it still scrolls the page', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await expect(pins(page)).toHaveCount(3);
+  const options = await page.evaluate(() => window.fakeMaps.maps[0].options);
+  expect(options.gestureHandling).toBe('cooperative');
+  expect(options.scrollwheel).toBeUndefined();
 });

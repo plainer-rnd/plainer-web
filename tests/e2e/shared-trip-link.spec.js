@@ -32,7 +32,7 @@ test.describe('opened on a computer without logging in', () => {
     const href = new URL(await cta.getAttribute('href'), 'http://x');
     expect(href.pathname).toBe('/login/');
     expect(href.searchParams.get('next')).toBe(`/join-shared-trip?code=${KNOWN_LINK}`);
-    await expect(page.locator('#join-app a:not(.leaflet-container *)')).toHaveCount(1); // the log-in link is the only link in the trip view (the map's own credit links aside)
+    await expect(page.locator('#join-app a:not(.trip-map *)')).toHaveCount(1); // the log-in link is the only link in the trip view (the map's own credit links aside)
     // anonymous: no token, and only the preview was asked for
     const calls = requests.filter((r) => r.path.startsWith('/api/'));
     expect(calls.map((r) => r.path)).toEqual([`/api/links/${KNOWN_LINK}/preview`]);
@@ -63,7 +63,7 @@ test.describe('opened on a computer without logging in', () => {
     await expect(page.getByRole('button', { name: 'Collapse day 2' })).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#days-list')).toContainText('National');
     await page.locator('#route-list .stop-row', { hasText: 'Bergen' }).hover();
-    await expect(page.locator('.leaflet-marker-icon[aria-label$="Bergen"]')).toHaveClass(/is-active/);
+    await expect(page.locator('.map-pin-wrap[aria-label$="Bergen"]')).toHaveClass(/is-active/);
   });
 
   test('stop and trip names are shown as text, never as markup', async ({ page }) => {
@@ -111,7 +111,7 @@ test.describe('opened on a computer without logging in', () => {
 
   test('still works when the map library can’t load', async ({ page }) => {
     await mockApi(page);
-    await page.route('https://cdnjs.cloudflare.com/ajax/libs/leaflet/**', (route) => route.abort());
+    await page.route('https://maps.googleapis.com/maps/api/js*', (route) => route.abort());
     await page.goto(PAGE);
     await expect(page.locator('#join-name')).toBeVisible();
     await expect(page.locator('#pane-map')).toBeHidden();

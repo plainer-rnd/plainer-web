@@ -16,7 +16,9 @@ import { createSaveQueue } from './save-queue.js';
 import { confirmDialog, openDialog } from './dialogs.js';
 import { openShareDialog } from './share-dialog.js';
 import { openGenerateDaysDialog } from './ai-days-dialog.js';
-import { createTripMap } from './trip-map.js';
+import { createMapPanel } from './map-panel.js';
+import { openPlaceDialog } from './place-dialog.js';
+import { dayColour, readPins } from './places-model.js';
 import { createTripChat } from './trip-chat.js';
 import { openReviewDialog } from './validation-review.js';
 import { readDismissed, reviewCounts, writeDismissed } from './validation-model.js';
@@ -33,6 +35,9 @@ const state = {
   dismissed: new Set(),
   people: [],
   sharedBy: null,
+  coords: new Map(), // pinned place ID → { latitude, longitude }
+  askedPlaces: new Set(),
+  resolvedPlaces: new Set(), // asked for and answered: one without coordinates no longer exists
   expanded: new Set(),
   pane: 'overview',
   editingStop: null,
@@ -76,7 +81,7 @@ const nodes = {
   menu: document.getElementById('trip-menu'),
 };
 
-const tripMap = createTripMap({ section: nodes.mapPane, canvas: document.getElementById('trip-map') });
+const mapPanel = createMapPanel({ pane: nodes.mapPane, canvas: document.getElementById('trip-map'), canPin: () => canEdit() });
 
 // A stop can be pointed at from three places, and all three light up together: its row in the Route list, its
 // group in the Days list, and its pin on the map. Mouse hover and keyboard focus both count.
@@ -84,7 +89,7 @@ let pointedStop = null;
 
 function pointAtStop(id) {
   pointedStop = id;
-  tripMap.highlight(id);
+  mapPanel.highlightStop(id);
   document.querySelectorAll('[data-stop-id]').forEach((node) => {
     node.classList.toggle('is-pointed', id !== null && node.dataset.stopId === String(id));
   });
@@ -106,7 +111,18 @@ function pointAtStop(id) {
   };
   watch(nodes.routeList);
   watch(nodes.daysList);
-  tripMap.onPoint(pointAtStop);
+  mapPanel.onPoint(pointAtStop);
+
+  // Pointing at or opening a day shows its stop's pinned places.
+  const dayIdOf = (event) => {
+    const holder = event.target.closest && event.target.closest('[data-day-id]');
+    return holder ? Number(holder.dataset.dayId) : null;
+  };
+  if (canHover) {
+    nodes.daysList.addEventListener('mouseover', (event) => mapPanel.showDay(dayIdOf(event)));
+    nodes.daysList.addEventListener('mouseleave', () => mapPanel.showDay(null));
+  }
+  nodes.daysList.addEventListener('focusin', (event) => mapPanel.showDay(dayIdOf(event)));
 })();
 
 // ---- autosave ----
@@ -155,7 +171,10 @@ function editDay(day, patch, body) {
   save({
     key: `day-${day.id}`,
     apply: () => Object.assign(day, patch),
-    send: () => state.api.put(`trips/${state.id}/days/${day.id}`, body),
+    send: async () => {
+      await state.api.put(`trips/${state.id}/days/${day.id}`, body);
+      refreshPlaces();
+    },
     revert: () => Object.assign(day, previous),
   });
 }
@@ -234,6 +253,7 @@ function dayRow(day) {
     if (state.expanded.has(day.id)) state.expanded.delete(day.id);
     else state.expanded.add(day.id);
     renderDays();
+    mapPanel.showDay(day.id);
     document.querySelector(`[aria-controls="day-${day.id}-plan"]`).focus();
   });
 
@@ -253,7 +273,7 @@ function dayRow(day) {
   if (canEdit()) dragAndDrop(row, { kind: 'day', scope: `stop-${day.stopId}`, item: day, onDrop: dropDay });
   const parts = [row];
   if (open) parts.push(el('div', { class: 'day-plan', id: `day-${day.id}-plan` }, [el('span', { class: 'label', text: 'Plan' }), ...planContent(day)]));
-  return el('div', {}, parts);
+  return el('div', { 'data-day-id': String(day.id) }, parts);
 }
 
 // ---- day plan (rich text) ----
@@ -285,7 +305,14 @@ function planContent(day) {
 
 // Until the editor bundle has loaded, the plan shows as plain lines.
 function planView(day) {
-  if (richTextReady()) return renderRichText(day.description);
+  if (richTextReady()) {
+    return renderRichText(day.description, {
+      colour: dayColour(day.number),
+      day: day.number,
+      onPlace: (placeId) => mapPanel.showPlace(day.id, placeId),
+      missing: (placeId) => state.resolvedPlaces.has(placeId) && !state.coords.has(placeId),
+    });
+  }
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
@@ -303,10 +330,42 @@ async function startPlanEdit(day) {
     label: `plan for day ${day.number}`,
     placeholder: 'Plan your day…',
     onFinish: (html) => finishPlanEdit(day, html),
+    onPinPlace: ({ text, current }) => pinPlace(day, text, current),
   });
   planEditor = { dayId: day.id, ...editor };
   renderDays();
   editor.focus();
+}
+
+// Place search for a day favours results near that day's stop.
+function pinPlace(day, text, current) {
+  const stop = state.groups.find((group) => group.days.some((other) => other.id === day.id))?.stop;
+  const near = stop && (stop.latitude || stop.longitude) ? { latitude: stop.latitude, longitude: stop.longitude } : null;
+  return openPlaceDialog({ api: state.api, tripId: state.id, stopId: stop?.id, near, query: text, current }).then((result) => {
+    // The dialog's map already looked the place up: its pin can show without asking again.
+    if (result?.latitude) state.coords.set(result.placeId, { latitude: result.latitude, longitude: result.longitude });
+    return result;
+  });
+}
+
+// Coordinates of pinned places, asked for again only when the plans name a place not seen before.
+async function refreshPlaces() {
+  const unknown = state.days.flatMap((day) => readPins(day.description))
+    .filter(({ placeId }) => !state.coords.has(placeId) && !state.askedPlaces.has(placeId))
+    .map(({ placeId }) => placeId);
+  if (!unknown.length) return;
+  unknown.forEach((placeId) => state.askedPlaces.add(placeId));
+  try {
+    const places = await state.api.get(`trips/${state.id}/places`);
+    (places || []).forEach(({ placeId, latitude, longitude }) => state.coords.set(placeId, { latitude, longitude }));
+    unknown.forEach((placeId) => state.resolvedPlaces.add(placeId));
+    // A title being typed must survive: redrawing the list would throw it away.
+    // Nor may an open plan be redrawn (its caret would jump); its chips catch up when it closes.
+    if (!planEditor && !document.activeElement?.classList.contains('inline-input')) renderDays();
+    mapPanel.render({ groups: state.groups, coords: state.coords });
+  } catch (error) {
+    unknown.forEach((placeId) => state.askedPlaces.delete(placeId)); // the next save asks again
+  }
 }
 
 function finishPlanEdit(day, html) {
@@ -587,7 +646,7 @@ function render() {
   renderDays();
   renderRoute();
   renderPanes();
-  tripMap.update(mapPins(state.groups));
+  mapPanel.render({ groups: state.groups, coords: state.coords });
   pointAtStop(pointedStop); // the lists were rebuilt: keep whatever was being pointed at lit
   nodes.daysSub.textContent = `· ${plural(state.days.filter(hasPlan).length, 'day')} with a plan`;
   nodes.routeSub.textContent = `· ${plural(state.stops.length, 'stop')}`;
@@ -678,6 +737,7 @@ async function reloadLists() {
   state.stops = (stops || []).map(stopFromDto);
   state.days = (days || []).map(dayFromDto);
   rebuild();
+  refreshPlaces();
 }
 
 // Structure changes are sent one after another (they depend on each other's positions), then the lists are
@@ -796,6 +856,7 @@ function generateDays(stop, group) {
     tripId: state.id,
     stop,
     existingCount: group.days.length,
+    pinnedCount: group.days.reduce((count, day) => count + readPins(day.description).length, 0),
     onGenerated: (generated, mode) => structure({
       send: async () => {
         const current = state.groups.find((g) => g.stop.id === stop.id);
@@ -955,7 +1016,9 @@ async function refreshWhenIdle() {
   if (document.hidden || queue.isBusy() || queue.status() === 'error' || editing || !state.trip  || document.querySelector('dialog[open]')) return;
   try {
     await load(state.api, state.id);
-    if (!queue.isBusy()) render();
+    if (queue.isBusy()) return;
+    render();
+    refreshPlaces();
   } catch (error) { /* keep what is on screen; the next return to the tab tries again */ }
 }
 document.addEventListener('visibilitychange', refreshWhenIdle);
@@ -990,6 +1053,7 @@ async function start() {
     return failed(error, start);
   }
   render();
+  refreshPlaces();
   nodes.skeleton.hidden = true;
   nodes.app.hidden = false;
   if (canEdit()) {

@@ -5,11 +5,12 @@
 import { el, svg } from './dom.js';
 import { createApi } from './api.js';
 import { fetchLinkPreview } from './public-api.js';
-import { createTripMap } from './trip-map.js';
+import { createMapPanel } from './map-panel.js';
 import { parseStartDate } from './trips-model.js';
 import { loadRichText, renderRichText, richTextReady } from './rich-editor.js';
+import { dayColour } from './places-model.js';
 import {
-  stopFromDto, dayFromDto, buildItinerary, tripDatesLabel, dayDateLabel, stopMeta, plural, mapPins,
+  stopFromDto, dayFromDto, buildItinerary, tripDatesLabel, dayDateLabel, stopMeta, plural,
 } from './trip-model.js';
 import {
   APP_STORE_URL, appOpenUrl, isIosDevice, joinErrorMessage, loginUrl, parseJoinCode, previewErrorKind, previewErrorText,
@@ -33,8 +34,9 @@ const nodes = {
   routeSub: document.getElementById('route-sub'),
 };
 
-const state = { code: null, trip: null, groups: [], expanded: new Set(), user: null, api: null };
-const tripMap = createTripMap({ section: nodes.mapPane, canvas: document.getElementById('trip-map') });
+// `places` is null when the preview doesn't say where the pins are: then no pin is called missing.
+const state = { code: null, trip: null, groups: [], places: null, expanded: new Set(), user: null, api: null };
+const mapPanel = createMapPanel({ pane: nodes.mapPane, canvas: document.getElementById('trip-map') });
 
 function showMessage(title, text, action) {
   nodes.skeleton.hidden = true;
@@ -96,6 +98,7 @@ function dayRow(day) {
     if (state.expanded.has(day.id)) state.expanded.delete(day.id);
     else state.expanded.add(day.id);
     renderDays();
+    mapPanel.showDay(day.id);
     document.querySelector(`[aria-controls="day-${day.id}-plan"]`).focus();
   });
   const row = el('div', { class: 'hrow day-row' }, [
@@ -114,12 +117,19 @@ function dayRow(day) {
       day.plan.length ? planView(day) : el('p', { class: 'muted', text: 'Nothing planned for this day yet.' }),
     ]));
   }
-  return el('div', {}, parts);
+  return el('div', { 'data-day-id': String(day.id) }, parts);
 }
 
 // Until the editor bundle has loaded, the plan shows as plain lines.
 function planView(day) {
-  if (richTextReady()) return renderRichText(day.description);
+  if (richTextReady()) {
+    return renderRichText(day.description, {
+      colour: dayColour(day.number),
+      day: day.number,
+      onPlace: (placeId) => mapPanel.showPlace(day.id, placeId),
+      missing: (placeId) => state.places !== null && !state.places.has(placeId),
+    });
+  }
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
@@ -145,7 +155,7 @@ function renderRoute() {
 let pointed = null;
 function pointAtStop(id) {
   pointed = id;
-  tripMap.highlight(id);
+  mapPanel.highlightStop(id);
   document.querySelectorAll('[data-stop-id]').forEach((node) => {
     node.classList.toggle('is-pointed', id !== null && node.dataset.stopId === String(id));
   });
@@ -164,6 +174,19 @@ function watchStops(list) {
   list.addEventListener('focusout', () => pointAtStop(null));
 }
 
+// Pointing at or opening a day shows its stop's pinned places.
+function watchDays(list) {
+  const idOf = (event) => {
+    const holder = event.target.closest && event.target.closest('[data-day-id]');
+    return holder ? Number(holder.dataset.dayId) : null;
+  };
+  if (window.matchMedia && window.matchMedia('(hover: hover)').matches) {
+    list.addEventListener('mouseover', (event) => mapPanel.showDay(idOf(event)));
+    list.addEventListener('mouseleave', () => mapPanel.showDay(null));
+  }
+  list.addEventListener('focusin', (event) => mapPanel.showDay(idOf(event)));
+}
+
 function renderTrip() {
   const { trip } = state;
   document.title = `${trip.name} | Plainer`;
@@ -180,7 +203,7 @@ function renderTrip() {
   renderCta();
   renderDays();
   renderRoute();
-  tripMap.update(mapPins(state.groups));
+  mapPanel.render({ groups: state.groups, coords: state.places || new Map() });
 }
 
 function showTrip() {
@@ -243,11 +266,15 @@ async function start() {
   const stops = (preview.routeStops || []).map(stopFromDto);
   const days = (preview.days || []).map(dayFromDto);
   state.groups = buildItinerary(stops, days);
+  state.places = preview.places
+    ? new Map(preview.places.map(({ placeId, latitude, longitude }) => [placeId, { latitude, longitude }]))
+    : null;
   const first = state.groups.flatMap((group) => group.days)[0];
   if (first) state.expanded.add(first.id);
   watchStops(nodes.routeList);
   watchStops(nodes.daysList);
-  tripMap.onPoint(pointAtStop);
+  watchDays(nodes.daysList);
+  mapPanel.onPoint(pointAtStop);
 
   state.user = await currentUser();
   if (state.user) state.api = createApi(state.user);

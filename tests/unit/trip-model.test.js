@@ -197,7 +197,8 @@ test('mapPins numbers stops like the route list and leaves out places without co
     { stop: { id: null, name: 'Other days', latitude: 1, longitude: 1 }, days: [{}] },
   ];
   const pins = mapPins(groups);
-  assert.deepEqual(pins.map((p) => [p.number, p.name]), [[1, 'Oslo'], [4, 'Bergen']]);
+  assert.deepEqual(pins.map((p) => [p.label, p.title]), [['1', 'Stop 1: Oslo'], ['4', 'Stop 4: Bergen']]);
+  assert.deepEqual([pins[0].stopId, pins[0].heading], [1, '1. Oslo']);
   assert.equal(pins[0].meta, 'Planned: 2 · Actual: 2');
   assert.deepEqual(mapPins([]), []);
 });
