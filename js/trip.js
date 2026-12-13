@@ -855,6 +855,7 @@ function generateDays(stop, group) {
     tripId: state.id,
     stop,
     existingCount: group.days.length,
+    pinnedCount: group.days.reduce((count, day) => count + readPins(day.description).length, 0),
     onGenerated: (generated, mode) => structure({
       send: async () => {
         const current = state.groups.find((g) => g.stop.id === stop.id);

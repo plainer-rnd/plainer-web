@@ -5,7 +5,8 @@ import { openDialog, progressDialog } from './dialogs.js';
 import { MAX_AI_DAYS, aiErrorMessage, plural } from './trip-model.js';
 
 // `previous` brings the dialog back after a failure with the same choices and the error message.
-export function openGenerateDaysDialog({ api, tripId, stop, existingCount, onGenerated, previous = {} }) {
+export function openGenerateDaysDialog({ api, tripId, stop, existingCount, pinnedCount = 0, onGenerated, previous = {} }) {
+  const lost = pinnedCount ? ` (removes ${plural(pinnedCount, 'pinned place')})` : '';
   let count = previous.count || Math.min(Math.max(stop.plannedDays || 1, 1), MAX_AI_DAYS);
   const value = el('span', { class: 'stepper-value', 'aria-live': 'polite', text: String(count) });
   const minus = el('button', { type: 'button', 'aria-label': 'Fewer days', text: '−' });
@@ -29,7 +30,7 @@ export function openGenerateDaysDialog({ api, tripId, stop, existingCount, onGen
     ? el('fieldset', { class: 'radio-group' }, [
       el('legend', { class: 'label', text: 'Existing days' }),
       radio('append', `Keep the ${plural(existingCount, 'day')} and add these after`, previous.mode !== 'replace'),
-      radio('replace', `Replace the ${plural(existingCount, 'existing day')}`, previous.mode === 'replace'),
+      radio('replace', `Replace the ${plural(existingCount, 'existing day')}${lost}`, previous.mode === 'replace'),
     ])
     : null;
 
@@ -68,6 +69,6 @@ export function openGenerateDaysDialog({ api, tripId, stop, existingCount, onGen
       waiting.close();
       failure = aiErrorMessage(caught.status, caught.message);
     }
-    openGenerateDaysDialog({ api, tripId, stop, existingCount, onGenerated, previous: { count, mode, error: failure } });
+    openGenerateDaysDialog({ api, tripId, stop, existingCount, pinnedCount, onGenerated, previous: { count, mode, error: failure } });
   });
 }
