@@ -5,6 +5,7 @@ import { hasCoordinates, mapPins } from './trip-model.js';
 import { dayColour, dayPlacePins } from './places-model.js';
 
 const CITY_ZOOM = 13;
+const STREET_ZOOM = 16; // the closest a day's places are framed: they can be a few doors apart
 
 // `pane` holds the whole panel, `canvas` is the map inside it. Only people who can pin are told how to.
 // With `onOpenStop`, a stop's popup on the route map offers to open its days.
@@ -62,7 +63,7 @@ export function createMapPanel({ pane, canvas, canPin = () => false, onOpenStop 
     if (!days.some((day) => day.id === dayId)) dayId = null;
     drawChips(days);
     const center = group && hasCoordinates(group.stop) ? group.stop : null;
-    return { ...dayPlacePins(days, coords, dayId), center, zoom: CITY_ZOOM };
+    return { ...dayPlacePins(days, coords, dayId), center, zoom: CITY_ZOOM, maxZoom: STREET_ZOOM };
   }
 
   function draw() {

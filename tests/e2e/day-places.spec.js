@@ -118,7 +118,7 @@ test('a place clicked on the small map is chosen', async ({ page }) => {
   await openEditor(page);
   await pinButton(page).click();
   await expect(dialog(page).locator('.fake-map')).toBeVisible();
-  await page.evaluate(() => window.fakeMaps.maps.at(-1).listeners.click({ placeId: 'g-Bergen', stop() {} }));
+  await page.evaluate(() => window.fakeMaps.maps.at(-1).listeners.click[0]({ placeId: 'g-Bergen', stop() {} }));
   await expect(dialog(page).locator('.place-chosen')).toContainText('Bergen');
   await expect(dialog(page).getByRole('button', { name: 'Pin', exact: true })).toBeEnabled();
 });
@@ -294,6 +294,30 @@ test('a trip shared with you shows the pins but no way to pin', async ({ page })
   await expect(page.locator('#day-101-plan a.place-chip')).toHaveCount(2);
   await expect(page.getByRole('button', { name: /Edit plan/ })).toHaveCount(0);
   await expect(pinButton(page)).toHaveCount(0);
+});
+
+const zooms = (page) => page.evaluate(() => { const map = window.fakeMaps?.maps[0]; const seen = map?.zooms || []; if (map) map.zooms = []; return seen; });
+const maxZoom = (page) => page.evaluate(() => window.fakeMaps.maps[0].options.maxZoom ?? null);
+
+test('switching days zooms straight to the pins, never in and then back out', async ({ page }) => {
+  await mockApi(page, { details: threeDays() });
+  await page.goto('/trip/?id=1');
+  await expect.poll(() => zooms(page)).toEqual([10]); // the route stays at region scale
+  await page.evaluate(() => { window.fakeMaps.fitZoom = 18; }); // places a few streets apart
+  await openStop(page, 'Oslo');
+  await expect.poll(() => zooms(page)).toEqual([16]);
+  await chip(page, 'Day 1').click();
+  await expect.poll(() => zooms(page)).toEqual([16]);
+  // the limit is for framing only: the user can still zoom further
+  await expect.poll(() => maxZoom(page)).toBeNull();
+});
+
+test('opening a days address directly frames its places no closer than street level', async ({ page }) => {
+  await page.addInitScript(() => { window.fakeFitZoom = 22; }); // two places in one building
+  await openTrip(page, { details: threeDays() });
+  // the stop first, at city scale, until the places' positions arrive
+  await expect.poll(() => page.evaluate(() => window.fakeMaps?.maps[0]?.zoom)).toBe(16);
+  await expect.poll(() => maxZoom(page)).toBeNull();
 });
 
 // ---- review fixes ----
