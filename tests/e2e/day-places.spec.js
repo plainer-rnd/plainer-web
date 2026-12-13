@@ -204,7 +204,8 @@ test('a trip with no pins says how to add one and keeps the switch', async ({ pa
   await openTrip(page);
   await mode(page, 'Days').click();
   await expect(page.locator('#pane-map')).toContainText('No places pinned yet. Select text in a day plan and press 📍.');
-  await expect(page.locator('#trip-map')).toBeHidden();
+  await expect(page.locator('#trip-map')).toBeVisible();
+  await expect(mapLabels(page)).toHaveCount(0);
   await mode(page, 'Route').click();
   await expect(mapLabels(page)).toHaveCount(3);
 });
@@ -378,4 +379,25 @@ test('each chip carries the same label as its pin on the map', async ({ page }) 
   const chips = page.locator('#day-102-plan a.place-chip');
   await expect(chips).toHaveCount(3);
   expect(await chips.evaluateAll((links) => links.map((a) => a.dataset.label))).toEqual(['2·1', '2·2', '2·3']);
+});
+
+const view = (page) => page.evaluate(() => { const map = window.fakeMaps.maps[0]; return [map.center, map.zoom]; });
+
+test('a stop with nothing pinned shows the map around that stop, at city scale', async ({ page }) => {
+  const details = JSON.parse(JSON.stringify(sampleDetails));
+  details[1].days = [];
+  await openTrip(page, { details });
+  await mode(page, 'Days').click();
+  await expect(page.locator('#trip-map')).toBeVisible();
+  await expect(stopSelect(page).locator('option')).toHaveText(['Oslo', 'Bergen', 'Flåm']);
+  await expect.poll(() => view(page)).toEqual([{ lat: 59.9139, lng: 10.7522 }, 13]);
+  await stopSelect(page).selectOption({ label: 'Bergen' });
+  await expect.poll(() => view(page)).toEqual([{ lat: 60.3913, lng: 5.3221 }, 13]);
+});
+
+test('a day with a single pin is shown at the same city scale', async ({ page }) => {
+  await openTrip(page, { details: threeDays() });
+  await mode(page, 'Days').click();
+  await chip(page, 'Day 2').click();
+  await expect.poll(() => view(page)).toEqual([{ lat: 58.97, lng: 5.7331 }, 13]);
 });

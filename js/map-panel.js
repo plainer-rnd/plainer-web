@@ -1,8 +1,10 @@
 // The map above the trip lists and its two modes: the route's stops, or the places pinned in the day plans.
 import { el } from './dom.js';
 import { createTripMap } from './trip-map.js';
-import { mapPins } from './trip-model.js';
+import { hasCoordinates, mapPins } from './trip-model.js';
 import { dayColour, dayPlacePins } from './places-model.js';
+
+const CITY_ZOOM = 13;
 
 // `pane` holds the whole panel, `canvas` is the map inside it. Only people who can pin are told how to.
 export function createMapPanel({ pane, canvas, canPin = () => false }) {
@@ -39,7 +41,8 @@ export function createMapPanel({ pane, canvas, canPin = () => false }) {
   tripMap.onPoint((id) => onPoint(mode === 'route' ? id : null));
 
   const keyOf = (group) => String(group.stop.id);
-  const withDays = () => groups.filter((group) => group.days.length);
+  // Every stop on the map can be looked at, with or without days.
+  const choosable = () => groups.filter((group) => group.days.length || hasCoordinates(group.stop));
   const groupOfDay = (id) => groups.find((group) => group.days.some((day) => day.id === id));
   const highlight = () => tripMap.highlight(mode === 'route' ? pointedStop : pointedDay);
 
@@ -77,10 +80,11 @@ export function createMapPanel({ pane, canvas, canPin = () => false }) {
     if (mode === 'route') {
       tripMap.update(routePins, { line: routePins.map((pin) => [pin.latitude, pin.longitude]) });
     } else {
-      const stops = withDays();
+      const stops = choosable();
       let group = stops.find((item) => keyOf(item) === stopKey);
       if (!group) {
-        group = stops.find((item) => dayPlacePins(item.days, coords).pins.length) || stops[0];
+        group = stops.find((item) => dayPlacePins(item.days, coords).pins.length)
+          || stops.find((item) => item.days.length) || stops[0];
         stopKey = group ? keyOf(group) : null;
       }
       if (!group?.days.some((day) => day.id === dayId)) dayId = null;
@@ -88,7 +92,8 @@ export function createMapPanel({ pane, canvas, canPin = () => false }) {
       const { pins, line } = dayPlacePins(group ? group.days : [], coords, dayId);
       empty.hidden = pins.length > 0;
       empty.textContent = canPin() ? 'No places pinned yet. Select text in a day plan and press 📍.' : 'No places pinned yet.';
-      tripMap.update(pins, { line });
+      const center = group && hasCoordinates(group.stop) ? group.stop : null;
+      tripMap.update(pins, { line, center, zoom: CITY_ZOOM });
     }
     highlight();
   }
