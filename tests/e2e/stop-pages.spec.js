@@ -109,6 +109,7 @@ test('Back saves a plan being typed', async ({ page }) => {
   await page.goBack();
   await expect.poll(() => requests.find((r) => r.method === 'PUT' && r.path === '/api/trips/1/days/101')?.body.description).toContain('Then dinner.');
   await expectRoutePage(page);
+  await expect(openDays(page, 'Oslo')).toBeFocused();
 });
 
 test('Back saves a day title being typed', async ({ page }) => {
@@ -119,6 +120,27 @@ test('Back saves a day title being typed', async ({ page }) => {
   await page.goBack();
   await expect.poll(() => requests.find((r) => r.method === 'PUT' && r.path === '/api/trips/1/days/101')?.body.title).toBe('Fjord morning');
   await expectRoutePage(page);
+  await expect(openDays(page, 'Oslo')).toBeFocused();
+});
+
+test('a plan too long to save is reported when left, kept, and named if another is opened', async ({ page }) => {
+  const requests = await open(page);
+  await openDays(page, 'Oslo').click();
+  await page.getByRole('button', { name: 'Edit plan for day 1' }).click();
+  const plan = page.getByRole('textbox', { name: 'plan for day 1' });
+  await expect(plan).toBeFocused();
+  await plan.fill('x'.repeat(4097));
+  await page.goBack();
+  await expectRoutePage(page);
+  await expect(page.locator('#save-status')).toContainText('Day 1’s plan is too long and isn’t saved');
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+
+  await openDays(page, 'Bergen').click();
+  await page.getByRole('button', { name: 'Edit plan for day 3' }).click();
+  await expect(page.locator('#save-status')).toContainText('Day 1’s plan is too long and isn’t saved');
+  await picker(page).selectOption({ label: 'Oslo' });
+  await expect(plan).toContainText('xxxx');
+  expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(0);
 });
 
 test('the pencil edits and does not open the days', async ({ page }) => {

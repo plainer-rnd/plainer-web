@@ -183,6 +183,9 @@ test('pointing at or opening a day lights its pins and fades the others', async 
   await expect(page.locator('#pane-map .map-pin-wrap.is-dim')).toHaveCount(2);
   await page.mouse.move(0, 0);
   await expect(page.locator('#pane-map .map-pin-wrap.is-dim')).toHaveCount(0);
+  // the keyboard: opening a day does the same
+  await page.getByRole('button', { name: 'Expand day 2' }).press('Enter');
+  await expect(page.locator('#pane-map .map-pin-wrap.is-active')).toHaveText('2·1');
 });
 
 test('clicking a chip in a plan shows its day on the map with the place’s popup', async ({ page }) => {
@@ -268,6 +271,9 @@ test('a visitor with a share link sees the route, then a stop’s pins and chips
   await expect(chip(page, 'Day 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(mapLabels(page)).toHaveText(['1·1', '1·2']);
   await expect(page.locator('.map-infowindow')).toContainText('Railway');
+  await chip(page, 'All').click();
+  await page.locator('[data-day-id="102"] .num').hover();
+  await expect(page.locator('#pane-map .map-pin-wrap.is-active')).toHaveText('2·1');
   expect(requests.filter((r) => r.path.startsWith('/api/trips'))).toEqual([]);
 });
 

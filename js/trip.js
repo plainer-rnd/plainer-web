@@ -153,7 +153,7 @@ const queue = createSaveQueue({
 
 nodes.saveRetry.addEventListener('click', () => queue.retry().then(render));
 window.addEventListener('beforeunload', (event) => {
-  if (queue.isBusy()) event.preventDefault();
+  if (queue.isBusy() || planLeftBehind()) event.preventDefault();
 });
 
 // Applies a change on screen straight away and sends it in the background.
@@ -327,7 +327,16 @@ function planView(day) {
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
+// Only a plan too long to save stays open once its stop's page has been left.
+const planLeftBehind = () => planEditor !== null && !planEditor.element.isConnected;
+
+function reportUnsavedPlan() {
+  const day = state.days.find((other) => other.id === planEditor.dayId);
+  if (day) flashError(`Day ${day.number}’s plan is too long and isn’t saved. Go back to it to shorten it.`);
+}
+
 async function startPlanEdit(day) {
+  if (planLeftBehind()) reportUnsavedPlan();
   if (planEditor) return;
   try {
     await loadRichText();
@@ -685,13 +694,14 @@ function render() {
 // Moving between the route and a stop's days. What is being typed is saved first, as leaving the field would.
 function showView() {
   if (!state.trip) return;
+  const previous = state.shownStop; // read first: saving what was typed redraws the page
   const field = document.activeElement;
   if (field?.classList.contains('inline-input') && !planEditor?.element.contains(field)) field.blur();
   planEditor?.finish();
   document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
-  const previous = state.shownStop;
   pointedStop = null;
   render();
+  if (planLeftBehind()) reportUnsavedPlan();
   if (previous === null && state.shownStop !== null) {
     window.scrollTo(0, 0);
     stopNav.focus();

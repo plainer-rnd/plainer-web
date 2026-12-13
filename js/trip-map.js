@@ -51,7 +51,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     applyHighlight();
   }
 
-  // Framing a hidden map (the phone's Overview tab) would use a size of zero, so it waits until the map shows.
+  // Framing a hidden map (a hidden view) would use a size of zero, so it waits until the map shows.
   function fit() {
     if (!fitPending || !map || canvas.offsetWidth === 0) return;
     fitPending = false;

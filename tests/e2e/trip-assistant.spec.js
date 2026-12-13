@@ -51,6 +51,19 @@ test('a request gets a proposal; nothing changes until Apply changes, then the p
   await expect(page.locator('#days-list .day-title', { hasText: 'Extra day in Oslo' })).toBeVisible();
 });
 
+test('a change made from the route page leaves you there', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await page.getByRole('button', { name: 'Trip assistant' }).click();
+  const panel = page.getByRole('complementary', { name: 'Trip assistant' });
+  await panel.getByLabel('Message to the assistant').fill('Add a day in Oslo');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await panel.getByRole('button', { name: 'Apply changes' }).click();
+  await expect(page.locator('#route-list .stop-row').first()).toContainText('Actual: 3');
+  await expect(page.locator('#pane-days')).toBeHidden();
+  expect(new URL(page.url()).search).toBe('?id=1');
+});
+
 test('Cancel tells the assistant no and changes nothing', async ({ page }) => {
   const requests = [];
   const dialog = await openChat(page, { requests });
