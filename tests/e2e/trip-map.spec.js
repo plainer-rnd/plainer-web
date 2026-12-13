@@ -19,7 +19,7 @@ test('the map pins every stop, numbered like the Route list, with a popup', asyn
   await expect(pins(page)).toHaveText(['1', '2', '3']);
   await expect(page.locator('.map-pin-wrap').first()).toHaveAttribute('aria-label', 'Stop 1: Oslo');
   await page.getByRole('button', { name: 'Stop 1: Oslo' }).click();
-  await expect(page.locator('.map-popup')).toContainText('1. Oslo');
+  await expect(page.locator('.map-infowindow')).toContainText('1. Oslo');
   await expect(page.locator('.map-popup')).toContainText('Planned: 2 · Actual: 2 · Flight');
   // the map takes the left and the middle, the route list the right
   const map = await page.locator('#pane-map').boundingBox();
@@ -120,7 +120,7 @@ test('stop names are shown as text in the popup, never as markup', async ({ page
   await page.goto('/trip/?id=1');
   await expect(pins(page)).toHaveCount(3);
   await page.locator('.map-pin-wrap').first().click();
-  await expect(page.locator('.map-popup b')).toContainText(evil);
+  await expect(page.locator('.map-popup-title')).toContainText(evil);
   expect(await page.evaluate(() => window.pwned)).toBeUndefined();
 });
 
