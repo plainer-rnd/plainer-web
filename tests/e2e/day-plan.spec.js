@@ -176,7 +176,7 @@ test.describe('on the trip page', () => {
 test('the shared trip page shows plans formatted and read-only', async ({ page }) => {
   await installFakeFirebase(page);
   await mockApi(page, { details: withDayOnePlan('<p><strong>Fortress</strong> walk</p><ul><li><p>Harbour</p></li></ul>') });
-  await page.goto(`/join-shared-trip?code=${KNOWN_LINK}`);
+  await page.goto(`/join-shared-trip?code=${KNOWN_LINK}&stop=11`);
 
   const plan = page.locator('#day-101-plan');
   await expect(plan.locator('strong')).toHaveText('Fortress');

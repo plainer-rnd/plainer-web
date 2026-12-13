@@ -18,11 +18,9 @@ test.describe('opened on a computer without logging in', () => {
     await page.goto(PAGE);
     await expect(page.locator('#join-name')).toHaveText('2 weeks in Norway');
     await expect(page.locator('#join-meta')).toContainText('3 stops · 3 days');
-    // the trip: days, route and map pins
-    await expect(page.locator('#days-list .ghead b')).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 0 days']);
+    // the trip: the route and map pins
     await expect(page.locator('#route-list .stop-row')).toHaveCount(3);
     await expect(page.locator('.map-pin')).toHaveText(['1', '2', '3']);
-    await expect(page.locator('#days-list')).toContainText('Akershus Fortress.'); // the first day is open
     // read-only: nothing to edit, share, export or add
     await expect(page.locator('.editable, .stepper, .action-btn, #add-stop, #share-btn, #export-btn, #assistant-btn')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Edit|Share|Export|Add a day/ })).toHaveCount(0);
@@ -37,6 +35,10 @@ test.describe('opened on a computer without logging in', () => {
     const calls = requests.filter((r) => r.path.startsWith('/api/'));
     expect(calls.map((r) => r.path)).toEqual([`/api/links/${KNOWN_LINK}/preview`]);
     expect(calls[0].authorization).toBeUndefined();
+    // a stop's days, with the first day open and still nothing to edit
+    await page.getByRole('button', { name: 'Open days for Oslo' }).click();
+    await expect(page.locator('#days-list')).toContainText('Akershus Fortress.');
+    await expect(page.locator('.editable, .stepper, .action-btn')).toHaveCount(0);
   });
 
   test('a link from the Dev app (/join-shared-trip-dev) opens the same page and returns to it after login', async ({ page }) => {
@@ -59,11 +61,40 @@ test.describe('opened on a computer without logging in', () => {
     await page.goto(PAGE);
     await expect(page.locator('.map-pin')).toHaveCount(3);
     const second = page.getByRole('button', { name: 'Expand day 2' });
+    await page.locator('#route-list .stop-row', { hasText: 'Bergen' }).hover();
+    await expect(page.locator('.map-pin-wrap[aria-label$="Bergen"]')).toHaveClass(/is-active/);
+    await page.getByRole('button', { name: 'Open days for Oslo' }).click();
     await second.click();
     await expect(page.getByRole('button', { name: 'Collapse day 2' })).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#days-list')).toContainText('National');
-    await page.locator('#route-list .stop-row', { hasText: 'Bergen' }).hover();
-    await expect(page.locator('.map-pin-wrap[aria-label$="Bergen"]')).toHaveClass(/is-active/);
+  });
+
+  test('a visitor opens a stop’s days and comes back', async ({ page }) => {
+    await mockApi(page);
+    await page.goto(PAGE);
+    await expect(page.locator('#days-list')).toBeHidden();
+    await page.getByRole('button', { name: 'Open days for Bergen' }).click();
+    await expect(page.locator('.ghead b')).toHaveText(['Bergen · 1 day']);
+    await expect(page.locator('#route-list')).toBeHidden();
+    await expect(page.locator('#join-name')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Log in to add this trip to your list' })).toBeVisible();
+    await page.getByRole('button', { name: '← Route' }).click();
+    await expect(page.locator('#route-list')).toBeVisible();
+    await expect(page.locator('#days-list')).toBeHidden();
+  });
+
+  test('a shared days address opens that stop', async ({ page }) => {
+    await mockApi(page);
+    await page.goto(`${PAGE}&stop=12`);
+    await expect(page.locator('.ghead b')).toHaveText(['Bergen · 1 day']);
+    await expect(page.getByRole('combobox', { name: 'Stop' })).toHaveValue('12');
+  });
+
+  test('an unknown stop in a shared link shows the route', async ({ page }) => {
+    await mockApi(page);
+    await page.goto(`${PAGE}&stop=999`);
+    await expect(page.locator('#route-list .stop-row')).toHaveCount(3);
+    expect(new URL(page.url()).searchParams.get('stop')).toBeNull();
   });
 
   test('stop and trip names are shown as text, never as markup', async ({ page }) => {

@@ -6,6 +6,7 @@ import { el, svg } from './dom.js';
 import { createApi } from './api.js';
 import { fetchLinkPreview } from './public-api.js';
 import { createMapPanel } from './map-panel.js';
+import { createStopNav, createStopRoute } from './stop-route.js';
 import { parseStartDate } from './trips-model.js';
 import { loadRichText, renderRichText, richTextReady } from './rich-editor.js';
 import { dayColour } from './places-model.js';
@@ -30,13 +31,25 @@ const nodes = {
   mapPane: document.getElementById('pane-map'),
   daysList: document.getElementById('days-list'),
   routeList: document.getElementById('route-list'),
-  daysSub: document.getElementById('days-sub'),
   routeSub: document.getElementById('route-sub'),
+  stopNav: document.getElementById('stop-nav'),
+  daysSection: document.getElementById('pane-days'),
+  routeSection: document.getElementById('pane-stops'),
 };
 
 // `places` is null when the preview doesn't say where the pins are: then no pin is called missing.
-const state = { code: null, trip: null, groups: [], places: null, expanded: new Set(), user: null, api: null };
-const mapPanel = createMapPanel({ pane: nodes.mapPane, canvas: document.getElementById('trip-map') });
+const state = {
+  code: null, trip: null, groups: [], places: null, user: null, api: null,
+  expanded: new Set(), openedStops: new Set(), shownStop: null,
+};
+const mapPanel = createMapPanel({
+  pane: nodes.mapPane, canvas: document.getElementById('trip-map'), onOpenStop: (id) => stopRoute.open(id),
+});
+const stopRoute = createStopRoute({ onChange: () => showView() });
+const stopNav = createStopNav({ onBack: () => stopRoute.close(), onSelect: (id) => stopRoute.open(id) });
+nodes.stopNav.append(stopNav.element);
+
+const stops = () => state.groups.filter((group) => group.stop.id !== null).map((group) => group.stop);
 
 function showMessage(title, text, action) {
   nodes.skeleton.hidden = true;
@@ -133,22 +146,59 @@ function planView(day) {
   return el('div', { class: 'rich-text' }, day.plan.map((line) => el('p', { text: line })));
 }
 
+// Only the stop being looked at; on the route view the list is empty.
 function renderDays() {
-  const groups = state.groups.map((group) => el('div', { class: 'group', ...(group.stop.id !== null ? { 'data-stop-id': String(group.stop.id) } : {}) }, [
+  const groups = state.groups.filter((group) => group.stop.id !== null && group.stop.id === state.shownStop).map((group) => el('div', { class: 'group' }, [
     el('div', { class: 'ghead' }, el('b', { text: `${group.stop.name} · ${plural(group.days.length, 'day')}` })),
     ...(group.days.length ? group.days.map(dayRow) : [el('p', { class: 'muted empty-note', text: 'No days planned yet.' })]),
   ]));
-  nodes.daysList.replaceChildren(...(groups.length ? groups : [el('p', { class: 'muted empty-note', text: 'No stops or days yet.' })]));
-  pointAtStop(pointed);
+  nodes.daysList.replaceChildren(...groups);
 }
 
 function renderRoute() {
-  const rows = state.groups.filter((group) => group.stop.id !== null).map((group, index) => el('div', { class: 'stop-row', 'data-stop-id': String(group.stop.id) }, [
-    el('span', { class: 'num', text: String(index + 1) }),
-    el('span', { class: 'day-text' }, [el('span', { class: 'day-title', text: group.stop.name }), el('span', { class: 'muted small', text: stopMeta(group.stop, group.days.length) })]),
-  ]));
+  const rows = state.groups.filter((group) => group.stop.id !== null).map((group, index) => {
+    const { stop } = group;
+    const meta = el('span', { class: 'muted small', id: `stop-meta-${stop.id}`, text: stopMeta(stop, group.days.length) });
+    const open = el('button', { type: 'button', class: 'stop-open', 'data-stop-nav': String(stop.id), 'aria-label': `Open days for ${stop.name}`, 'aria-describedby': meta.id }, [
+      el('span', { class: 'day-text' }, [el('span', { class: 'day-title', text: stop.name }), meta]),
+    ]);
+    open.addEventListener('click', () => stopRoute.open(stop.id));
+    return el('div', { class: 'stop-row', 'data-stop-id': String(stop.id) }, [el('span', { class: 'num', text: String(index + 1) }), open]);
+  });
   nodes.routeList.replaceChildren(...(rows.length ? rows : [el('p', { class: 'muted empty-note', text: 'This trip has no stops yet.' })]));
   pointAtStop(pointed);
+}
+
+// The route, or the days of the stop in the address.
+function renderView() {
+  const asked = stopRoute.current();
+  state.shownStop = stops().some((stop) => stop.id === asked) ? asked : null;
+  if (asked !== null && state.shownStop === null) stopRoute.drop();
+  const onStop = state.shownStop !== null;
+  if (onStop && !state.openedStops.has(state.shownStop)) {
+    state.openedStops.add(state.shownStop);
+    const first = state.groups.find((group) => group.stop.id === state.shownStop).days[0];
+    if (first) state.expanded.add(first.id);
+  }
+  nodes.routeSection.hidden = onStop;
+  nodes.stopNav.hidden = !onStop;
+  nodes.daysSection.hidden = !onStop;
+  if (onStop) stopNav.update(stops(), state.shownStop);
+  renderDays();
+  mapPanel.render({ groups: state.groups, coords: state.places || new Map(), stopId: state.shownStop });
+}
+
+function showView() {
+  if (!state.trip || nodes.app.hidden) return;
+  const previous = state.shownStop;
+  pointAtStop(null);
+  renderView();
+  if (previous === null && state.shownStop !== null) {
+    window.scrollTo(0, 0);
+    stopNav.focus();
+  } else if (previous !== null && state.shownStop === null) {
+    document.querySelector(`[data-stop-nav="${previous}"]`)?.focus();
+  }
 }
 
 // Pointing at a stop (mouse or keyboard) lights it up in both lists and on the map, like on the trip page.
@@ -193,18 +243,16 @@ function renderTrip() {
   document.title = `${trip.name} | Plainer`;
   nodes.name.textContent = trip.name;
   const days = state.groups.reduce((count, group) => count + group.days.length, 0);
-  const stops = state.groups.filter((group) => group.stop.id !== null).length;
+  const stopCount = stops().length;
   nodes.meta.replaceChildren(
     el('span', { text: tripDatesLabel(trip.startDate, days) }),
     el('span', { class: 'muted', 'aria-hidden': 'true', text: '·' }),
-    el('span', { text: `${plural(stops, 'stop')} · ${plural(days, 'day')}` }),
+    el('span', { text: `${plural(stopCount, 'stop')} · ${plural(days, 'day')}` }),
   );
-  nodes.daysSub.textContent = '';
-  nodes.routeSub.textContent = `· ${plural(stops, 'stop')}`;
+  nodes.routeSub.textContent = `· ${plural(stopCount, 'stop')}`;
   renderCta();
-  renderDays();
   renderRoute();
-  mapPanel.render({ groups: state.groups, coords: state.places || new Map() });
+  renderView();
 }
 
 function showTrip() {
@@ -264,16 +312,11 @@ async function start() {
   }
   const trip = preview.trip || {};
   state.trip = { name: trip.name || 'Shared trip', startDate: parseStartDate(trip.startDate), description: trip.description || null };
-  const stops = (preview.routeStops || []).map(stopFromDto);
-  const days = (preview.days || []).map(dayFromDto);
-  state.groups = buildItinerary(stops, days);
+  state.groups = buildItinerary((preview.routeStops || []).map(stopFromDto), (preview.days || []).map(dayFromDto));
   state.places = preview.places
     ? new Map(preview.places.map(({ placeId, latitude, longitude }) => [placeId, { latitude, longitude }]))
     : null;
-  const first = state.groups.flatMap((group) => group.days)[0];
-  if (first) state.expanded.add(first.id);
   watchStops(nodes.routeList);
-  watchStops(nodes.daysList);
   watchDays(nodes.daysList);
   mapPanel.onPoint(pointAtStop);
 

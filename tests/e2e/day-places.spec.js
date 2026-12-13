@@ -153,7 +153,6 @@ const threeDays = () => pinned({
   103: `<p>${link('g-Bergen', 'Bryggen')}</p>`,
 });
 
-const mode = (page, name) => page.getByRole('button', { name, exact: true });
 const openStop = (page, name) => page.getByRole('button', { name: `Open days for ${name}` }).click();
 const mapLabels = (page) => page.locator('#pane-map .map-pin');
 const stopSelect = (page) => page.getByRole('combobox', { name: 'Stop' });
@@ -253,7 +252,7 @@ test('fourteen day chips do not make a phone scroll sideways', async ({ page }) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test('a visitor with a share link sees both modes and the chips, using only the preview', async ({ page }) => {
+test('a visitor with a share link sees the route, then a stop’s pins and chips, using only the preview', async ({ page }) => {
   await page.context().clearCookies();
   await page.addInitScript(() => sessionStorage.removeItem('fakeUser'));
   const requests = await (async () => {
@@ -263,12 +262,12 @@ test('a visitor with a share link sees both modes and the chips, using only the 
     return calls;
   })();
   await expect(mapLabels(page)).toHaveText(['1', '2', '3']);
+  await openStop(page, 'Oslo');
+  await expect(mapLabels(page)).toHaveText(['1·1', '1·2', '2·1']);
   await page.locator('#day-101-plan a.place-chip', { hasText: 'Railway' }).click();
-  await expect(mode(page, 'Days')).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'Day 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(mapLabels(page)).toHaveText(['1·1', '1·2']);
   await expect(page.locator('.map-infowindow')).toContainText('Railway');
-  await page.locator('[data-day-id="103"] .num').hover();
-  await expect(mapLabels(page)).toHaveText(['3·1']);
   expect(requests.filter((r) => r.path.startsWith('/api/trips'))).toEqual([]);
 });
 
@@ -276,7 +275,7 @@ test('a visitor of a trip without pins is not told how to pin', async ({ page })
   await page.addInitScript(() => sessionStorage.removeItem('fakeUser'));
   await mockApi(page);
   await page.goto(`/join-shared-trip?code=${KNOWN_LINK}`);
-  await mode(page, 'Days').click();
+  await openStop(page, 'Oslo');
   await expect(page.locator('#pane-map .map-empty')).toHaveText('No places pinned yet.');
 });
 
