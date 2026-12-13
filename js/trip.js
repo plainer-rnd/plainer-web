@@ -549,7 +549,7 @@ function closeStopEditor({ restoreFocus = true } = {}) {
   if (opener) opener.focus();
 }
 
-// Changes are already saved, so there is no Done button: a click or tap anywhere outside the open stop closes it.
+// Changes are already saved, so besides Done, a click or tap anywhere outside the open stop closes it too.
 // (Clicks on another stop's row are left to that row, which opens it.)
 document.addEventListener('click', (event) => {
   if (state.editingStop === null) return;
@@ -563,10 +563,13 @@ function stopRow(group, index) {
   const number = el('span', { class: 'num', text: String(index + 1) });
 
   if (canEdit() && state.editingStop === stop.id) {
+    // Changes are saved as they are made; Done just closes the editor.
+    const done = el('button', { type: 'button', class: 'btn btn-primary btn-sm stop-done', text: 'Done' });
+    done.addEventListener('click', () => closeStopEditor());
     const editor = el('div', { class: 'stop-row stop-edit', 'data-stop-id': String(stop.id), role: 'group', 'aria-label': `Editing ${stop.name}` }, [
       number,
       el('div', { class: 'stop-edit-body' }, [
-        el('span', { class: 'day-title', text: stop.name }),
+        el('div', { class: 'stop-edit-head' }, [el('span', { class: 'day-title', text: stop.name }), done]),
         el('div', { class: 'stop-edit-fields' }, [
           el('div', { class: 'edit-field' }, [el('span', { class: 'field-label', 'aria-hidden': 'true', text: 'Planned days' }), stepperFor(stop)]),
           el('div', { class: 'edit-field' }, [el('label', { class: 'field-label', for: `transport-${stop.id}`, text: 'Transport' }), transportSelect(stop)]),
