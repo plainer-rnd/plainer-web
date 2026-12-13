@@ -406,6 +406,7 @@ function iconButton(text, label, handler) {
 }
 
 const ICONS = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"></path>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"></path>',
   down: '<path d="M12 5v14M5 12l7 7 7-7"></path>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path>',
@@ -564,8 +565,7 @@ function stopRow(group, index) {
 
   if (canEdit() && state.editingStop === stop.id) {
     // Changes are saved as they are made; Done just closes the editor.
-    const done = el('button', { type: 'button', class: 'btn btn-primary btn-sm stop-done', text: 'Done' });
-    done.addEventListener('click', () => closeStopEditor());
+    const done = actionButton('check', 'Done', () => closeStopEditor());
     const editor = el('div', { class: 'stop-row stop-edit', 'data-stop-id': String(stop.id), role: 'group', 'aria-label': `Editing ${stop.name}` }, [
       number,
       el('div', { class: 'stop-edit-body' }, [

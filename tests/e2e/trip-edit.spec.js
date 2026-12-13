@@ -209,6 +209,8 @@ test('an open stop closes with Done or by clicking outside it', async ({ page })
   await page.goto('/trip/?id=1');
   await page.getByRole('button', { name: 'Edit stop Oslo' }).click();
   const done = page.getByRole('button', { name: 'Done' });
+  await expect(done).toHaveClass(/action-btn/); // a round icon button, like Remove
+  await expect(done).toHaveText('');
   await done.click();
   await expect(page.locator('.stop-edit')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit stop Oslo' })).toBeFocused();
