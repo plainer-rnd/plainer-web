@@ -204,3 +204,12 @@ test.describe('phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
 });
+
+test('the wheel zooms the map only with Ctrl or ⌘ held, so it still scrolls the page', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/trip/?id=1');
+  await expect(pins(page)).toHaveCount(3);
+  const options = await page.evaluate(() => window.fakeMaps.maps[0].options);
+  expect(options.gestureHandling).toBe('cooperative');
+  expect(options.scrollwheel).toBeUndefined();
+});

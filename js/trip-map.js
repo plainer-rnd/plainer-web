@@ -129,7 +129,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     if (!map) {
       map = new maps.Map(canvas, {
         center: positions[0], zoom: SINGLE_PIN_ZOOM, mapId: googleMaps.mapId,
-        scrollwheel: false, mapTypeControl: false, streetViewControl: false,
+        gestureHandling: 'cooperative', mapTypeControl: false, streetViewControl: false,
       });
       popup = new maps.InfoWindow();
     }
