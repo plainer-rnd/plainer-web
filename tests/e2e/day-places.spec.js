@@ -300,6 +300,8 @@ test('a trip shared with you shows the pins but no way to pin', async ({ page })
 // ---- review fixes ----
 
 async function caretAt(page, offset) {
+  // Opening the editor puts the caret at the end one frame later; setting it earlier would be undone.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await selectFirstWord(page, 0);
   await page.evaluate((at) => {
     const text = document.createTreeWalker(document.querySelector('.rich-editor-body [role="textbox"]'), NodeFilter.SHOW_TEXT).nextNode();

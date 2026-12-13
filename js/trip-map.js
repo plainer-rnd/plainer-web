@@ -101,7 +101,7 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
     const marker = new maps.marker.AdvancedMarkerElement({
       map, position: { lat: pin.latitude, lng: pin.longitude }, title: pin.title, content, gmpClickable: true,
     });
-    marker.addListener('click', () => showPopup(pin, marker));
+    marker.addEventListener('gmp-click', () => showPopup(pin, marker));
     // Pointing at a pin (mouse or keyboard focus) tells the page, which highlights that stop in its lists.
     if (canHover) {
       content.addEventListener('mouseenter', () => onPoint(pin.stopId ?? null));

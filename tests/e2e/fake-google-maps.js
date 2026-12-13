@@ -28,13 +28,12 @@
   class AdvancedMarkerElement extends HTMLElement {
     constructor(options = {}) {
       super();
-      this.clicks = [];
       this.tabIndex = 0;
       this.setAttribute('role', 'button');
       this.setAttribute('aria-label', options.title || '');
       this.style.display = 'inline-block';
       if (options.content) this.append(options.content);
-      this.addEventListener('click', () => this.clicks.forEach((handler) => handler()));
+      this.addEventListener('click', () => this.dispatchEvent(new Event('gmp-click'))); // as the real marker does
       if (options.map) this.map = options.map;
     }
     set map(map) {
@@ -42,7 +41,6 @@
       else this.remove();
     }
     set zIndex(value) { this.dataset.z = String(value); }
-    addListener(name, handler) { if (name === 'click') this.clicks.push(handler); }
   }
   customElements.define('fake-marker', AdvancedMarkerElement);
 
