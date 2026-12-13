@@ -296,3 +296,76 @@ test('a trip shared with you shows the pins but no way to pin', async ({ page })
   await expect(page.getByRole('button', { name: /Edit plan/ })).toHaveCount(0);
   await expect(pinButton(page)).toHaveCount(0);
 });
+
+// ---- review fixes ----
+
+async function caretAt(page, offset) {
+  await selectFirstWord(page, 0);
+  await page.evaluate((at) => {
+    const text = document.createTreeWalker(document.querySelector('.rich-editor-body [role="textbox"]'), NodeFilter.SHOW_TEXT).nextNode();
+    getSelection().setBaseAndExtent(text, at, text, at);
+  }, offset);
+  await page.waitForTimeout(100); // the editor reads the caret on the next selection change
+}
+
+test('typing in front of a pin that starts a line is not added to it', async ({ page }) => {
+  const requests = await openTrip(page, { details: withPlan(`<p>${link('g-x', 'Fortress')} walls</p>`) });
+  await openEditor(page);
+  await caretAt(page, 0);
+  await page.keyboard.type('Old ');
+  await done(page);
+  await expect.poll(() => saves(requests).length).toBe(1);
+  expect(saves(requests)[0].body.description).toMatch(/^<p>Old <a [^>]+>Fortress<\/a> walls<\/p>$/);
+});
+
+test('typing inside a pin stays part of it', async ({ page }) => {
+  const requests = await openTrip(page, { details: withPlan(`<p>${link('g-x', 'Fortress')}</p>`) });
+  await openEditor(page);
+  await caretAt(page, 4);
+  await page.keyboard.type('X');
+  await done(page);
+  await expect.poll(() => saves(requests).length).toBe(1);
+  expect(saves(requests)[0].body.description).toContain('>FortXress</a>');
+});
+
+test('without a map a chip still opens Google Maps', async ({ page }) => {
+  await mockApi(page, { details: withPlan(`<p>${link('g-Oslo', 'Harbour')}</p>`) });
+  await page.route('https://maps.googleapis.com/maps/api/js*', (route) => route.abort());
+  await page.context().route('https://www.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Maps</title>' }));
+  await page.goto('/trip/?id=1');
+  await expect(page.locator('#pane-map')).toBeHidden();
+  const opened = page.waitForEvent('popup', { timeout: 3000 });
+  await page.locator('#day-101-plan a.place-chip').click();
+  expect((await opened).url()).toContain('query_place_id=g-Oslo');
+});
+
+test('a key without a map ID hides the map instead of drawing no pins', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/js/config.js*', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export const config = { name: 'test', firebase: { apiKey: 'test', authDomain: 'test' }, apiBaseUrl: 'https://api.test' };
+export const googleMaps = { apiKey: 'k', mapId: '' };`,
+  }));
+  await page.goto('/trip/?id=1');
+  await expect(page.locator('#days-list .day-row').first()).toBeVisible();
+  await expect(page.locator('#pane-map')).toBeHidden();
+});
+
+test('places arriving while a plan is edited leave the caret where it is', async ({ page }) => {
+  const details = pinned({ 101: '<p>walls</p>', 102: `<p>${link('g-Oslo', 'Harbour')}</p>` });
+  const requests = [];
+  await mockApi(page, { requests, details });
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/trips/1/places', async (route) => { await gate; await route.fallback(); });
+  await page.goto('/trip/?id=1');
+  await openEditor(page);
+  await caretAt(page, 0);
+  release();
+  await expect.poll(() => requests.filter((r) => r.path === '/api/trips/1/places').length).toBe(1);
+  await page.waitForTimeout(300);
+  await page.keyboard.type('Old ');
+  await done(page);
+  await expect.poll(() => saves(requests).length).toBe(1);
+  expect(saves(requests)[0].body.description).toBe('<p>Old walls</p>');
+});

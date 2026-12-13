@@ -18,7 +18,8 @@ export function onMapsFailure(handler) {
 }
 
 export function loadGoogleMaps() {
-  if (refused || !googleMaps.apiKey) return Promise.reject(new Error('Google Maps is not available'));
+  // Without a map ID Google draws the map but none of the pins.
+  if (refused || !googleMaps.apiKey || !googleMaps.mapId) return Promise.reject(new Error('Google Maps is not available'));
   loading ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const query = new URLSearchParams({ key: googleMaps.apiKey, v: 'weekly', loading: 'async', libraries: 'marker', callback: CALLBACK });

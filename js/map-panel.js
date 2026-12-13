@@ -113,9 +113,10 @@ export function createMapPanel({ pane, canvas, canPin = () => false }) {
         draw();
       } else highlight();
     },
+    // False when there is no map to show the place on.
     showPlace(id, placeId) {
       const group = groupOfDay(id);
-      if (!group || unavailable) return;
+      if (!group || unavailable || !coords.has(placeId)) return false;
       mode = 'days';
       stopKey = keyOf(group);
       dayId = id;
@@ -123,6 +124,7 @@ export function createMapPanel({ pane, canvas, canPin = () => false }) {
       draw();
       tripMap.open(placeId);
       pane.scrollIntoView({ block: 'nearest' });
+      return true;
     },
     onPoint: (handler) => { onPoint = handler; },
   };

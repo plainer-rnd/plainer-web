@@ -360,7 +360,8 @@ async function refreshPlaces() {
     (places || []).forEach(({ placeId, latitude, longitude }) => state.coords.set(placeId, { latitude, longitude }));
     unknown.forEach((placeId) => state.resolvedPlaces.add(placeId));
     // A title being typed must survive: redrawing the list would throw it away.
-    if (planEditor || !document.activeElement?.classList.contains('inline-input')) renderDays();
+    // Nor may an open plan be redrawn (its caret would jump); its chips catch up when it closes.
+    if (!planEditor && !document.activeElement?.classList.contains('inline-input')) renderDays();
     mapPanel.render({ groups: state.groups, coords: state.coords });
   } catch (error) {
     unknown.forEach((placeId) => state.askedPlaces.delete(placeId)); // the next save asks again

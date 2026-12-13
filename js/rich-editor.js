@@ -55,7 +55,8 @@ function extensions(placeholder) {
 }
 
 // Read-only view of a plan. Call only after loadRichText() resolved.
-// Pinned places show as chips in the day's `colour` with its number; `onPlace(placeId)` takes over their click.
+// Pinned places show as chips in the day's `colour` with its number. `onPlace(placeId)` may take over their click
+// by returning true; otherwise the chip stays an ordinary link.
 export function renderRichText(html, { colour, day, onPlace, missing } = {}) {
   viewSchema ??= tiptap.getSchema(extensions());
   const source = new DOMParser().parseFromString(planToHtml(html), 'text/html').body;
@@ -80,8 +81,7 @@ export function renderRichText(html, { colour, day, onPlace, missing } = {}) {
     }
     if (!onPlace) return;
     link.addEventListener('click', (event) => {
-      event.preventDefault();
-      onPlace(placeId);
+      if (onPlace(placeId)) event.preventDefault();
     });
   });
   return view;
@@ -155,7 +155,7 @@ export function createPlanEditor({ html, label, placeholder, onFinish, onPinPlac
 
   editor.on('update', updateCounter);
   editor.on('transaction', () => {
-    leavePinAtItsEnd(editor);
+    keepTypingOutOfPins(editor);
     toolbar.update();
   });
   done.addEventListener('click', () => finish(true));
@@ -200,15 +200,16 @@ function pinAtSelection(editor) {
   return placeId ? { placeId } : null;
 }
 
-// Links normally grow when you type at their end. A pin must not: its words name a place.
-function leavePinAtItsEnd(editor) {
+// Links normally grow when you type next to them. A pin must not: its words name a place. Only typing
+// strictly inside one adds to it.
+function keepTypingOutOfPins(editor) {
   const { state } = editor;
   const { empty, $from } = state.selection;
   const type = state.schema.marks.link;
   if (!empty) return;
   const pin = $from.marks().find((mark) => mark.type === type && parsePinHref(mark.attrs.href));
   if (!pin || (state.storedMarks && !type.isInSet(state.storedMarks))) return;
-  if ($from.nodeAfter && pin.isInSet($from.nodeAfter.marks)) return;
+  if ([$from.nodeBefore, $from.nodeAfter].every((node) => node && pin.isInSet(node.marks))) return;
   editor.view.dispatch(state.tr.removeStoredMark(type));
 }
 
