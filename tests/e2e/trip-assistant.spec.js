@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openChat(page, options = {}) {
   await mockApi(page, options);
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await page.getByRole('button', { name: 'Trip assistant' }).click();
   return page.getByRole('complementary', { name: 'Trip assistant' });
 }

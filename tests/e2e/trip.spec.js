@@ -39,9 +39,8 @@ test.describe('trip details', () => {
     await expect(page.getByRole('progressbar', { name: 'Planning progress' })).toHaveAttribute('aria-valuenow', '67');
     await expect(page.locator('#pane-overview')).toContainText('Fix 3 validation issues');
 
-    // Stops are in route order, with their days grouped underneath.
-    const headings = page.locator('#days-list .ghead b');
-    await expect(headings).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 0 days']);
+    // Stops are in route order; their days are on their own pages.
+    await expect(page.locator('#route-list .stop-row .day-title')).toHaveText(['Oslo', 'Bergen', 'Flåm']);
     await expect(page.locator('#route-list .stop-row')).toHaveCount(3);
     await expect(page.locator('#route-list .stop-row').nth(0)).toContainText('Planned: 2 · Actual: 2 · Flight');
     await expect(page.locator('#route-list .stop-row').nth(1)).toContainText('Planned: 1 · Actual: 1 · Train');
@@ -50,7 +49,7 @@ test.describe('trip details', () => {
 
   test('the first day is open; days expand and collapse with aria-expanded', async ({ page }) => {
     await mockApi(page);
-    await page.goto('/trip/?id=1');
+    await page.goto('/trip/?id=1&stop=11');
 
     const first = page.getByRole('button', { name: 'Collapse day 1' });
     await expect(first).toHaveAttribute('aria-expanded', 'true');
@@ -71,8 +70,7 @@ test.describe('trip details', () => {
 
   test('days without a title or plan still render', async ({ page }) => {
     await mockApi(page);
-    await page.goto('/trip/?id=1');
-    await page.getByRole('button', { name: 'Expand day 3' }).click();
+    await page.goto('/trip/?id=1&stop=12');
     await expect(page.locator('#days-list')).toContainText('Day 3');
     await expect(page.locator('#day-103-plan')).toContainText('Add a plan for this day');
   });
@@ -82,7 +80,6 @@ test.describe('trip details', () => {
     await page.goto('/trip/?id=2');
     await expect(page.locator('#trip-status')).toHaveText('Upcoming');
     await expect(page.locator('#trip-dates')).toHaveText('Starts 12 Jun 2099');
-    await expect(page.locator('#days-list')).toContainText('No stops or days yet');
     await expect(page.locator('#route-list')).toContainText('no stops yet');
     await expect(page.locator('#pane-overview')).toContainText('No days planned yet');
     await expect(page.locator('#pane-overview .stat').nth(2).locator('b')).toHaveText('OK');
@@ -156,7 +153,7 @@ test.describe('trip details', () => {
     await expect(page.locator('#readonly-note')).toHaveText('Shared by Olena · view only');
     await expect(page.locator('.editable')).toHaveCount(0);
     await expect(page.locator('.stepper')).toHaveCount(0);
-    await expect(page.locator('.stop-open')).toHaveCount(0);
+    await expect(page.locator('.stop-pencil')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'More trip actions' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['Leave trip…']);
@@ -176,23 +173,16 @@ test.describe('trip details', () => {
   test.describe('phone', () => {
     test.use({ viewport: { width: 390, height: 800 } });
 
-    test('Overview, Stops and Days are tabs', async ({ page }) => {
+    test('the trip page and a stop’s page fit the screen', async ({ page }) => {
       await mockApi(page);
       await page.goto('/trip/?id=1');
       await expect(page.locator('#pane-overview')).toBeVisible();
+      await expect(page.locator('#pane-stops')).toBeVisible();
       await expect(page.locator('#pane-days')).toBeHidden();
-      await expect(page.locator('#pane-stops')).toBeHidden();
-
-      await page.getByRole('tab', { name: 'Days' }).click();
+      await page.getByRole('button', { name: 'Open days for Oslo' }).click();
       await expect(page.locator('#pane-days')).toBeVisible();
       await expect(page.locator('#pane-overview')).toBeHidden();
-      await expect(page.getByRole('tab', { name: 'Days' })).toHaveAttribute('aria-selected', 'true');
-
-      await page.getByRole('tab', { name: 'Stops' }).click();
-      await expect(page.locator('#pane-stops')).toBeVisible();
-      await expect(page.locator('#route-list')).toContainText('Oslo');
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-      expect(overflow).toBe(false);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     });
   });
 });

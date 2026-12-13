@@ -14,9 +14,9 @@ test.beforeEach(async ({ page }) => {
 test('add a day to a stop inserts it at the end of that stop', async ({ page }) => {
   const requests = [];
   await mockApi(page, { requests });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=12');
   await page.getByRole('button', { name: 'Add a day to Bergen' }).click();
-  await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 2 days', 'Flåm · 0 days']);
+  await expect(headings(page)).toHaveText(['Bergen · 2 days']);
   const post = writes(requests).find((r) => r.method === 'POST');
   expect(post.path).toBe('/api/trips/1/days');
   expect(post.search).toBe('?style=Insert');
@@ -27,17 +27,17 @@ test('add a day to a stop inserts it at the end of that stop', async ({ page }) 
 test('duplicate a day puts the copy right after it, with the same title and plan', async ({ page }) => {
   const requests = [];
   await mockApi(page, { requests });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await page.getByRole('button', { name: 'Duplicate day 1' }).click();
   await expect(headings(page).first()).toHaveText('Oslo · 3 days');
-  await expect(dayTitles(page)).toHaveText(['Historic Core', 'Historic Core', 'Art and Culture', 'Day 4']);
+  await expect(dayTitles(page)).toHaveText(['Historic Core', 'Historic Core', 'Art and Culture']);
   const post = writes(requests).find((r) => r.method === 'POST');
   expect(post.body).toEqual({ routeStopId: 11, order: 1, title: 'Historic Core', description: '<p>Akershus Fortress.</p>' });
 });
 
 test('days have no move buttons; Duplicate and Delete sit in the header row and show on open days or hover', async ({ page }) => {
   await mockApi(page);
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await expect(page.getByRole('button', { name: /^Move day/ })).toHaveCount(0);
   const row = page.locator('.day-row').first();
   await expect(row.getByRole('button', { name: 'Duplicate day 1' })).toBeVisible();
@@ -60,7 +60,7 @@ test('days have no move buttons; Duplicate and Delete sit in the header row and 
 test('delete a day asks first', async ({ page }) => {
   const requests = [];
   await mockApi(page, { requests });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await page.getByRole('button', { name: 'Delete day 1' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('Delete day 1?');
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -79,7 +79,8 @@ test('add a stop through the place search, then it opens for editing', async ({ 
   await page.getByRole('button', { name: 'Add stop' }).click();
   await page.getByRole('searchbox', { name: 'Place' }).fill('Stav');
   await page.getByRole('button', { name: /Stavanger/ }).click();
-  await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 0 days', 'Stavanger · 0 days']);
+  await expect(page.locator('#route-list .stop-row .day-title')).toHaveText(['Oslo', 'Bergen', 'Flåm']);
+  await expect(page.locator('#route-list .stop-row')).toHaveCount(4);
   await expect(page.getByRole('group', { name: 'Editing Stavanger' })).toBeVisible();
   const post = writes(requests).find((r) => r.path === '/api/trips/1/route-stops');
   expect(post.body).toEqual({ order: 3, locationId: 'g-Stavanger' });
@@ -102,7 +103,7 @@ test('the stop editor has no move buttons; Remove sits on the same line as the c
   await page.goto('/trip/?id=1');
   await page.getByRole('button', { name: 'Edit stop Bergen' }).click();
   await expect(page.getByRole('button', { name: /^Move Bergen/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Generate days with AI for Bergen/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Generate days with AI for Bergen/ })).toHaveCount(0);
   const row = (await page.locator('.stop-edit .stepper').boundingBox()).y;
   const remove = await page.getByRole('button', { name: 'Remove Bergen' }).boundingBox();
   expect(Math.abs(remove.y + remove.height / 2 - (row + 18))).toBeLessThan(30);
@@ -117,13 +118,13 @@ test('remove a stop confirms with its day count', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove Oslo' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('Oslo and its 2 days will be removed.');
   await page.getByRole('button', { name: 'Remove stop' }).click();
-  await expect(headings(page)).toHaveText(['Bergen · 1 day', 'Flåm · 0 days']);
+  await expect(page.locator('#route-list .stop-row .day-title')).toHaveText(['Bergen', 'Flåm']);
   expect(writes(requests)[0]).toMatchObject({ method: 'DELETE', path: '/api/trips/1/route-stops/11' });
 });
 
 test('a failed structure change reloads the real state and offers Retry', async ({ page }) => {
   await mockApi(page, { writeStatus: 500 });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   await page.getByRole('button', { name: 'Delete day 1' }).click();
   await page.getByRole('button', { name: 'Delete day', exact: true }).click();
   await expect(page.locator('#save-status')).toContainText('Couldn’t save');
@@ -132,7 +133,8 @@ test('a failed structure change reloads the real state and offers Retry', async 
 
 test('a view-only trip has none of these controls', async ({ page }) => {
   await mockApi(page, { sharedWithMe: [{ id: 5, name: 'Lisbon with Olena', shareId: 50, sharedBy: 'Olena' }] });
-  await page.goto('/trip/?id=5');
+  await page.goto('/trip/?id=5&stop=51');
+  await expect(page.locator('#days-list .day-row')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Add stop' })).toBeHidden();
   await expect(page.getByRole('button', { name: /Add a day/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Delete day|Duplicate day|Move day/ })).toHaveCount(0);
@@ -142,22 +144,11 @@ test('drag a day below another day in the same stop', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1400 });
   const requests = [];
   await mockApi(page, { requests });
-  await page.goto('/trip/?id=1');
+  await page.goto('/trip/?id=1&stop=11');
   const rows = page.locator('#days-list .day-row');
   await rows.nth(0).dragTo(rows.nth(1), { targetPosition: { x: 100, y: 40 } });
-  await expect(dayTitles(page)).toHaveText(['Art and Culture', 'Historic Core', 'Day 3']);
+  await expect(dayTitles(page)).toHaveText(['Art and Culture', 'Historic Core']);
   expect(writes(requests)[0]).toMatchObject({ method: 'PUT', path: '/api/trips/1/days/101', body: { order: 1 } });
-});
-
-test('a day cannot be dropped onto another stop', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 1400 });
-  const requests = [];
-  await mockApi(page, { requests });
-  await page.goto('/trip/?id=1');
-  const rows = page.locator('#days-list .day-row');
-  await rows.nth(0).dragTo(rows.nth(2));
-  expect(writes(requests)).toHaveLength(0);
-  await expect(dayTitles(page)).toHaveText(['Historic Core', 'Art and Culture', 'Day 3']);
 });
 
 test('drag a stop to the top of the route', async ({ page }) => {
@@ -166,7 +157,7 @@ test('drag a stop to the top of the route', async ({ page }) => {
   await page.goto('/trip/?id=1');
   const rows = page.locator('#route-list .stop-row');
   await rows.nth(2).dragTo(rows.nth(0), { targetPosition: { x: 100, y: 4 } });
-  await expect(headings(page)).toHaveText(['Flåm · 0 days', 'Oslo · 2 days', 'Bergen · 1 day']);
+  await expect(page.locator('#route-list .stop-row .day-title')).toHaveText(['Flåm', 'Oslo', 'Bergen']);
   expect(writes(requests)[0]).toMatchObject({ path: '/api/trips/1/route-stops/reorder', body: { orderedStopIds: [13, 11, 12] } });
 });
 

@@ -70,12 +70,21 @@ export function createTripMap({ section, canvas, onUnavailable = () => {} }) {
   }
   new ResizeObserver(fit).observe(canvas);
 
+  // A pin may offer something to do on the page, as a button in its popup.
+  function actionFor({ action }) {
+    if (!action) return null;
+    const button = el('button', { type: 'button', class: 'link-btn', text: action.text });
+    button.addEventListener('click', action.run);
+    return button;
+  }
+
   function popupFor(pin) {
     return el('div', { class: 'map-popup' }, [
       // Names are user data: the popup is built from DOM nodes, never from an HTML string.
       el('b', { text: pin.heading }),
       el('span', { class: 'muted small', text: pin.meta }),
       pin.href ? el('a', { href: pin.href, target: '_blank', rel: 'noopener noreferrer', text: 'Open in Google Maps' }) : null,
+      actionFor(pin),
     ]);
   }
 

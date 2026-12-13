@@ -180,7 +180,7 @@ export function createPlanEditor({ html, label, placeholder, onFinish, onPinPlac
 
   updateCounter();
   toolbar.update();
-  return { element: wrapper, focus: () => editor.commands.focus('end') };
+  return { element: wrapper, focus: () => editor.commands.focus('end'), finish: () => finish(true) };
 }
 
 const FORMAT_BUTTONS = [

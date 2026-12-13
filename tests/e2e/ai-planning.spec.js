@@ -85,7 +85,7 @@ test.describe('Plan with AI (trips list)', () => {
 
 test.describe('Generate days with AI (days list)', () => {
   async function openGenerate(page, stopName) {
-    await page.goto('/trip/?id=1');
+    await page.goto(`/trip/?id=1&stop=${{ Oslo: 11, Bergen: 12, 'Flåm': 13 }[stopName]}`);
     await page.getByRole('button', { name: `Generate days with AI for ${stopName}` }).click();
     return page.getByRole('dialog', { name: `Generate days for ${stopName}` });
   }
@@ -98,7 +98,7 @@ test.describe('Generate days with AI (days list)', () => {
     await expect(dialog.locator('.stepper')).toContainText('3');
     await dialog.getByRole('button', { name: 'Generate days' }).click();
     await expect(page.getByRole('dialog', { name: 'Generate days for Flåm' })).toHaveCount(0);
-    await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 3 days']);
+    await expect(headings(page)).toHaveText(['Flåm · 3 days']);
     const generate = writes(requests).find((r) => r.path.endsWith('/generate-days'));
     expect(generate.path).toBe('/api/trips/1/route-stops/13/generate-days');
     expect(generate.body).toEqual({ numberOfDays: 3 });
@@ -118,7 +118,7 @@ test.describe('Generate days with AI (days list)', () => {
     const dialog = await openGenerate(page, 'Oslo');
     await dialog.getByLabel(/Keep the 2 days/).check();
     await dialog.getByRole('button', { name: 'Generate days' }).click();
-    await expect(headings(page)).toHaveText(['Oslo · 4 days', 'Bergen · 1 day', 'Flåm · 0 days']);
+    await expect(headings(page)).toHaveText(['Oslo · 4 days']);
     expect(writes(requests).some((r) => r.method === 'DELETE')).toBe(false);
     expect(writes(requests).find((r) => r.path === '/api/trips/1/days/batch').body.order).toBe(2);
   });
@@ -129,8 +129,8 @@ test.describe('Generate days with AI (days list)', () => {
     const dialog = await openGenerate(page, 'Bergen');
     await dialog.getByLabel(/Replace the 1 existing day/).check();
     await dialog.getByRole('button', { name: 'Generate days' }).click();
-    await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 0 days']);
-    await expect(dayTitles(page).nth(2)).toHaveText('AI day 1');
+    await expect(headings(page)).toHaveText(['Bergen · 1 day']);
+    await expect(dayTitles(page).nth(0)).toHaveText('AI day 1');
     const sent = writes(requests).map((r) => `${r.method} ${r.path}`);
     expect(sent.indexOf('DELETE /api/trips/1/days/103')).toBeGreaterThan(-1);
     expect(sent.indexOf('DELETE /api/trips/1/days/103')).toBeLessThan(sent.indexOf('POST /api/trips/1/days/batch'));
@@ -144,7 +144,7 @@ test.describe('Generate days with AI (days list)', () => {
     await dialog.getByRole('button', { name: 'Generate days' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Generating trip days…' })).toBeVisible();
     await expect(dialog).toHaveCount(0);
-    await expect(headings(page)).toHaveText(['Oslo · 2 days', 'Bergen · 1 day', 'Flåm · 3 days']);
+    await expect(headings(page)).toHaveText(['Flåm · 3 days']);
   });
 
   test('replacing days says how many pinned places go with them', async ({ page }) => {
