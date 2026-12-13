@@ -18,8 +18,7 @@
     "@tiptap/extensions": "3.28.0",
     "@tiptap/pm": "3.28.0",
     "@tiptap/starter-kit": "3.28.0",
-    "esbuild": "0.28.2",
-    "leaflet": "^1.9.4"
+    "esbuild": "0.28.2"
   },
   "overrides": {
     "@tiptap/core": "3.28.0",

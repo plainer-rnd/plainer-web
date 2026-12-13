@@ -361,8 +361,10 @@ export function mapPins(groups) {
     .filter((group) => group.stop.id !== null)
     .map((group, index) => ({
       id: group.stop.id,
-      number: index + 1,
-      name: group.stop.name,
+      stopId: group.stop.id,
+      label: String(index + 1),
+      title: `Stop ${index + 1}: ${group.stop.name}`,
+      heading: `${index + 1}. ${group.stop.name}`,
       latitude: group.stop.latitude,
       longitude: group.stop.longitude,
       meta: stopMeta(group.stop, group.days.length),

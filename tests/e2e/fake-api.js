@@ -70,16 +70,10 @@ async function mockApi(page, options = {}) {
     try { return JSON.parse(data); } catch (e) { return { multipart: true, hasPdf: /filename="[^"]+\.pdf"/.test(data) }; }
   };
   const profile = options.profile || { email: 'olena@example.com', displayName: 'Olena From API' };
-  // The map library comes from a CDN: serve the identical npm copy (the page checks its integrity hash) and blank tiles.
+  // Google Maps is replaced by a small fake that draws pins as plain elements.
   const path = require('path');
-  const dist = path.join(__dirname, '..', '..', 'node_modules', 'leaflet', 'dist');
-  await page.route('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/*', (route) => {
-    const file = new URL(route.request().url()).pathname.split('/').pop();
-    return route.fulfill({ path: path.join(dist, file), headers: { 'access-control-allow-origin': '*' } });
-  });
-  await page.route('https://tile.openstreetmap.org/**', (route) => route.fulfill({
-    contentType: 'image/png',
-    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+  await page.route('https://maps.googleapis.com/maps/api/js*', (route) => route.fulfill({
+    contentType: 'text/javascript', path: path.join(__dirname, 'fake-google-maps.js'),
   }));
   await page.route('https://api.test/api/**', async (route) => {
     const request = route.request();

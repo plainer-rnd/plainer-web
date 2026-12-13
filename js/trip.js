@@ -587,7 +587,8 @@ function render() {
   renderDays();
   renderRoute();
   renderPanes();
-  tripMap.update(mapPins(state.groups));
+  const stops = mapPins(state.groups);
+  tripMap.update(stops, { line: stops.map((pin) => [pin.latitude, pin.longitude]) });
   pointAtStop(pointedStop); // the lists were rebuilt: keep whatever was being pointed at lit
   nodes.daysSub.textContent = `· ${plural(state.days.filter(hasPlan).length, 'day')} with a plan`;
   nodes.routeSub.textContent = `· ${plural(state.stops.length, 'stop')}`;

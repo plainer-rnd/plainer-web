@@ -180,7 +180,8 @@ function renderTrip() {
   renderCta();
   renderDays();
   renderRoute();
-  tripMap.update(mapPins(state.groups));
+  const pins = mapPins(state.groups);
+  tripMap.update(pins, { line: pins.map((pin) => [pin.latitude, pin.longitude]) });
 }
 
 function showTrip() {
